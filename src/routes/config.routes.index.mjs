@@ -138,6 +138,7 @@ export function registerAllConfigRoutes(app, deps) {
   });
 
   registerConfigMoodeAudioInfoRoutes(app, {
+    getMacMusicNowPlaying: deps.getMacMusicNowPlaying,
     requireTrackKey: deps.requireTrackKey,
     getQobuzNowPlaying: deps.getQobuzNowPlaying,
     probeAlsaHardware: deps.probeAlsaHardware,

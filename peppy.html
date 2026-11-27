@@ -2453,7 +2453,8 @@
         artFavBtn.classList.toggle('on', !!currentIsFavorite);
         artFavBtn.classList.toggle('disabled', !!disabled);
         artFavBtn.setAttribute('aria-pressed', currentIsFavorite ? 'true' : 'false');
-        artFavBtn.title = disabled ? 'Favorites disabled for this source' : (currentIsFavorite ? 'Remove from Favorites' : 'Add to Favorites');
+        artFavBtn.title = currentIsMacMusic ? 'Music favorite (read only)'
+          : disabled ? 'Favorites disabled for this source' : (currentIsFavorite ? 'Remove from Favorites' : 'Add to Favorites');
       }
 
       function openPeppyInfoModal(){
@@ -2566,6 +2567,7 @@
       }
 
       async function playback(action, btn = null){
+        if (currentIsMacMusic) return;
         if (btn) {
           btn.classList.add('tap');
           setTimeout(() => { try { btn.classList.remove('tap'); } catch {} }, 180);
@@ -2628,6 +2630,7 @@
       let lastPodcastArtRefreshAt = 0;
       let peppyIdleClockTimer = 0;
       let currentTrackFile = '';
+      let currentIsMacMusic = false;
       let currentIsFavorite = false;
       let currentPersonnelText = '';
       let dotTitle = 'LOADING…';
@@ -2898,6 +2901,7 @@
             document.body.classList.toggle('is-mills', isMillsMode);
             document.body.classList.toggle('pause', playbackState === 'pause' || playbackState === 'paused');
           } catch {}
+          currentIsMacMusic = j?.isMacMusic === true;
           setControlLights(j);
           const al = decodeEntities(String(j?.displayLine3 || j?.album || 'Unknown album'));
           const alLookup = decodeEntities(String(j?.album || '').trim());
@@ -2969,10 +2973,12 @@
           const brNum = Number(br);
           const brLabel = Number.isFinite(brNum) && brNum > 0 ? `${Math.round(brNum)}k` : '';
           const rateLabel = [brLabel, [bd, srShort].filter(Boolean).join('/')].filter(Boolean).join(' • ');
+          const dacRate = Number(j?.outputSampleRateHz) / 1000;
+          const macOutputLabel = dacRate > 0 ? `DAC ${dacRate} kHz` : 'MAC MUSIC';
           setFormatStrip({
             fmt,
             hq: (qualityTag === 'HQ' || qualityTag === 'HI-RES'),
-            rate: rateLabel || compactFallback || 'DIGITAL',
+            rate: currentIsMacMusic ? macOutputLabel : rateLabel || compactFallback || 'DIGITAL',
             sr: srRaw,
             bd: bd,
             ch,
@@ -2983,8 +2989,8 @@
           const ratingRaw = Number(j?.rating ?? j?.stars ?? j?.songRating ?? NaN);
           const rating = Number.isFinite(ratingRaw) ? Math.max(0, Math.min(5, Math.round(ratingRaw))) : NaN;
           const ratingLabel = Number.isFinite(rating) && rating > 0 ? `RATING: ${rating}` : '';
-          dotFileMeta = (encodedNoCh || compactFallback || 'DIGITAL');
-          dotFileMeta2 = [qualityTag || 'DIGITAL', ratingLabel].filter(Boolean).join(' • ');
+          dotFileMeta = currentIsMacMusic ? macOutputLabel : (encodedNoCh || compactFallback || 'DIGITAL');
+          dotFileMeta2 = [currentIsMacMusic ? 'MAC MUSIC' : qualityTag || 'DIGITAL', ratingLabel].filter(Boolean).join(' • ');
 
           const fileIsUrl = /^https?:\/\//i.test(file);
           const fileLooksPodcast = /\/podcasts?\//i.test(file);

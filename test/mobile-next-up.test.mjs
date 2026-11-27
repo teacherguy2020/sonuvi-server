@@ -240,3 +240,37 @@ test('mobile Next Up requires the bearer mobile session', async () => {
   await app.routes.get('GET /v1/mobile/next-up')?.(request(), response);
   assert.equal(response.statusCode, 401);
 });
+
+test('Mac Music now playing bypasses MPD queue and exposes display-only ratings', async () => {
+  const calls = [];
+  const app = registerFixture(async (pathname) => {
+    calls.push(pathname);
+    return { ok: true, json: {
+      source: 'mac-music', isMacMusic: true, title: 'Music track', state: 'play',
+      elapsedSec: 42.25, durationSec: 187, rating: 4, ratingKind: 'user',
+      isFavorite: true, outputSampleRateHz: 192000, outputChannels: 2, outputFormat: 'S32_LE',
+    } };
+  }, {
+    mpdQueryRaw: async (command) => { calls.push(command); },
+    fetchInternalRequest: async (pathname) => { calls.push(pathname); },
+  });
+  const headers = await sessionHeaders(app);
+  const response = createResponse();
+  await app.routes.get('GET /v1/mobile/now-playing')(request({ headers }), response);
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.body.source, 'mac-music');
+  assert.equal(response.body.elapsedSec, 42.25);
+  assert.equal(response.body.durationSec, 187);
+  assert.equal(response.body.rating, 4);
+  assert.equal(response.body.isFavorite, true);
+  assert.equal(response.body.ratingDisabled, true);
+  assert.equal(response.body.favoriteDisabled, true);
+  assert.deepEqual(response.body.controls.allowed, []);
+  assert.equal(response.body.outputFormat, 'S32_LE');
+
+  await app.routes.get('GET /v1/mobile/next-up')(request({ headers }), response);
+  assert.deepEqual(response.body, { ok: true, source: 'mac-music', available: false, next: null });
+  await app.routes.get('POST /v1/mobile/now-playing/favorite')(request({ headers, body: { favorite: false } }), response);
+  assert.equal(response.body.disabled, true);
+  assert.deepEqual(calls, ['/now-playing', '/now-playing', '/now-playing']);
+});

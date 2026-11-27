@@ -8923,7 +8923,7 @@ app.post('/debug/radio-metadata-log/clear', async (req, res) => {
 });
 
 app.get('/next-up', async (req, res) => {
-  if (currentMacMusic()) return res.json({ ok: true, next: null });
+  if (currentMacMusic()) return res.json({ ok: true, source: 'mac-music', available: false, next: null });
   const debug = req.query.debug === '1';
 
   // moOde coverart.php expects the MPD-style file path URL-encoded after the slash
@@ -9824,6 +9824,7 @@ const configRouteHandles = registerAllConfigRoutes(app, {
   getYoutubeNowPlayingHint: () => youtubeNowPlayingHint,
   getYoutubeQueueHint,
   getSourceAudio: sourceAudioProbe.get,
+  getMacMusicNowPlaying: currentMacMusic,
   getActiveRadioStream,
   getLiveRadioAudio: liveRadioAudioProbe.get,
   getQobuzNowPlaying: () => qobuzConnect.get(),

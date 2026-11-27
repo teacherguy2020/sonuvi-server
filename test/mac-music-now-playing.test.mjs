@@ -6,6 +6,7 @@ import test from 'node:test';
 import sharp from 'sharp';
 import { createMacMusicNowPlaying, requestedMacMusicCover } from '../src/lib/mac-music-now-playing.mjs';
 import { projectMoodePlaybackState } from '../src/lib/moode-playback-state.mjs';
+import { registerConfigMoodeAudioInfoRoutes } from '../src/routes/config.moode-audio-info.routes.mjs';
 import { registerArtRoutes } from '../src/routes/art.routes.mjs';
 
 test('private Mac Music snapshot projects current art and expires with the receiver', async t => {
@@ -17,6 +18,9 @@ test('private Mac Music snapshot projects current art and expires with the recei
     version: 1, ownsCavalli: true, outputSampleRateHz: 192000, outputFormat: 'S32_LE', channels: 2,
     state: 'play', title: 'Fixture', artist: 'Example', persistentId: '0123456789ABCDEF',
     coverBase64: cover.toString('base64'),
+    elapsedSec: 32.5, durationSec: 166, rating100: 80, ratingIsUser: true, favorited: true,
+    mediaKind: 'Apple Lossless audio file', sourceSampleRateHz: 96000, sourceBitrateKbps: 2050,
+    albumArtist: 'Example', composer: 'Composer', genre: 'Jazz', trackNumber: 3,
   }));
 
   let now = Date.now();
@@ -26,6 +30,16 @@ test('private Mac Music snapshot projects current art and expires with the recei
   assert.equal(projectMoodePlaybackState(current.payload).isMacMusic, true);
   assert.equal(current.payload.displayTitle, 'Fixture');
   assert.equal(current.payload.outputSampleRateHz, 192000);
+  assert.equal(current.payload.sourceSampleRateHz, 96000);
+  assert.equal(current.payload.elapsed, current.payload.elapsedSec);
+  assert.equal(current.payload.duration, current.payload.durationSec);
+  assert.equal(current.payload.rating, 4);
+  assert.equal(current.payload.ratingKind, 'user');
+  assert.equal(current.payload.ratingDisabled, true);
+  assert.equal(current.payload.isFavorite, true);
+  assert.equal(current.payload.favoriteDisabled, true);
+  assert.equal(current.payload.ratingFile, undefined);
+  assert.equal(current.payload.nextUpAvailable, false);
   assert.deepEqual(current.cover, cover);
   assert.equal(requestedMacMusicCover({ v: current.payload.displayArtUrl }), current.coverId);
   assert.doesNotMatch(JSON.stringify(current.payload), /coverBase64|0123456789ABCDEF/);
@@ -43,6 +57,24 @@ test('private Mac Music snapshot projects current art and expires with the recei
   await routes.get('/art/current.jpg')({ query: { v: current.payload.displayArtUrl } }, res);
   assert.equal(res.code, 200);
   assert.deepEqual(res.bytes, cover);
+
+  registerConfigMoodeAudioInfoRoutes({ get: (name, handler) => routes.set(name, handler) }, {
+    requireTrackKey: () => true,
+    getMacMusicNowPlaying: read,
+    readMoodeAudioInfoSnapshot: async () => assert.fail('MPD audio info must be skipped while Music owns the DAC'),
+  });
+  const audioRes = {
+    ...res,
+    json(body) { this.body = body; return this; },
+  };
+  await routes.get('/config/moode/audio-info')({ query: { view: 'both', diagnostics: '1' } }, audioRes);
+  assert.equal(audioRes.body.playback.source, 'mac-music');
+  assert.equal(audioRes.body.diagnostics.sourceFormat.sampleRateHz, 96000);
+  assert.equal(audioRes.body.diagnostics.sourceFormat.measured, false);
+  assert.equal(audioRes.body.diagnostics.hardwareOutput.sampleRateHz, 192000);
+  assert.equal(audioRes.body.diagnostics.hardwareOutput.bitDepth, undefined);
+  assert.match(audioRes.body.rows.find(row => row.key === 'Output format').value, /192 kHz, 2ch \(S32_LE\)/);
+  assert.ok(audioRes.body.sections['Input / Output'].length);
 
   now += 8001;
   assert.equal(read(), null);

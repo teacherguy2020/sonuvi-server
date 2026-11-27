@@ -213,6 +213,55 @@ function sourceValue(rows) {
   ))?.value || '';
 }
 
+function macMusicAudioInfo({ payload, capturedAt }, view, diagnosticsRequested) {
+  const source = {
+    format: payload.sourceFormat || 'Unknown',
+    sampleRateHz: payload.sourceSampleRateHz,
+    encodedBitrateKbps: payload.sourceBitrateKbps,
+    provenance: 'music-track-properties', valueType: 'source-reported', live: true, measured: false,
+  };
+  const format = `PCM ${rateLabel(payload.outputSampleRateHz)}, ${payload.outputChannels}ch (${payload.outputFormat})`;
+  const output = {
+    format, value: format, state: 'active', device: payload.outputDevice, interface: 'USB',
+    sampleRateHz: payload.outputSampleRateHz, channels: payload.outputChannels, measuredAt: capturedAt,
+    provenance: 'alsa-hw-params', valueType: 'hardware-measured', live: true, measured: true,
+  };
+  const sourceRows = [
+    ['Source', 'Music (Mac)'],
+    ['Track format (Music reported)', source.format],
+    ['Track sample rate (Music reported)', rateLabel(source.sampleRateHz)],
+    ['Track bitrate (Music reported)', source.encodedBitrateKbps ? `${source.encodedBitrateKbps} kbps` : ''],
+  ];
+  const rows = [
+    ...sourceRows.filter(([, value]) => value).map(([key, value]) => ({
+      section: 'Input / Output', key, value,
+      provenance: source.provenance, valueType: source.valueType, live: true, measured: false,
+    })),
+    ...[['Output format', output.format], ['Output device', output.device]].map(([key, value]) => ({
+      section: 'Input / Output', key, value,
+      provenance: output.provenance, valueType: output.valueType, live: true, measured: true,
+    })),
+    { section: 'Playback', key: 'Transport', value: 'audiolaz Link' },
+  ];
+  const result = {
+    ok: true, sourceUrl: null, rowCount: rows.length, fetchedAt: capturedAt, view,
+    playback: { source: 'mac-music', renderer: 'audiolaz-link', state: payload.state, active: true },
+  };
+  if (view === 'rows' || view === 'both' || view === 'all') result.rows = rows;
+  if (view !== 'rows') {
+    result.sections = {};
+    for (const { section, ...row } of rows) (result.sections[section] ??= []).push(row);
+  }
+  if (diagnosticsRequested) {
+    result.diagnostics = {
+      version: 'audio-info.v1', capturedAt, renderer: 'audiolaz-link',
+      freshness: { mode: 'live-snapshot', capturedAt, hardwareMeasuredAt: capturedAt },
+      sourceFormat: source, hardwareOutput: output,
+    };
+  }
+  return result;
+}
+
 export function registerConfigMoodeAudioInfoRoutes(app, deps = {}) {
   const requireTrackKey = deps.requireTrackKey;
   const getQobuzNowPlaying = deps.getQobuzNowPlaying;
@@ -227,6 +276,12 @@ export function registerConfigMoodeAudioInfoRoutes(app, deps = {}) {
       const diagnosticsRequested = /^(?:1|true|yes|on)$/i.test(String(
         req.query?.diagnostics || req.query?.includeDiagnostics || '',
       ).trim());
+      const view = String(req.query?.view || 'sections').trim().toLowerCase();
+      const macMusic = deps.getMacMusicNowPlaying?.();
+      if (macMusic) {
+        res.set('Cache-Control', 'no-store');
+        return res.json(macMusicAudioInfo(macMusic, view, diagnosticsRequested));
+      }
 
       const [snapshotResult, qobuzResult] = await Promise.allSettled([
         readSnapshot(),
@@ -286,7 +341,6 @@ export function registerConfigMoodeAudioInfoRoutes(app, deps = {}) {
         acc[row.section].push(rest);
         return acc;
       }, {});
-      const view = String(req.query?.view || 'sections').trim().toLowerCase();
       const base = String(MOODE_BASE_URL || '').trim().replace(/\/+$/, '');
       const payload = {
         ok: true,

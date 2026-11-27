@@ -1290,7 +1290,7 @@ export function registerMobileRoutes(app, deps = {}) {
       ? nowPlayingResult.json
       : {};
     if (sanitizeMobileNowPlaying(nowPlaying).source === 'mac-music') {
-      return { ok: true, source: 'mac-music', next: null };
+      return { ok: true, source: 'mac-music', available: false, next: null };
     }
 
     let alexaMode = isMobileAlexaPayload(nowPlaying);
@@ -1536,6 +1536,7 @@ export function registerMobileRoutes(app, deps = {}) {
     // canonical route is temporarily unavailable). Never trust client input
     // for this resolution.
     let currentItem = null;
+    if (isMacMusic) return { file: '', track: null, disabled: true, payload, currentItem };
     if (!text(payload.file) && mpdQueryRaw) {
       const queue = await loadMobileQueue(req).catch(() => null);
       currentItem = queue?.items?.find((item) => item.isCurrent) || null;
@@ -1555,7 +1556,8 @@ export function registerMobileRoutes(app, deps = {}) {
     const canonicalPayload = nowPlayingResult?.json && typeof nowPlayingResult.json === 'object'
       ? nowPlayingResult.json
       : {};
-    const alexaSnapshot = await loadMobileAlexaNowPlaying();
+    const isMacMusic = sanitizeMobileNowPlaying(canonicalPayload).source === 'mac-music';
+    const alexaSnapshot = isMacMusic ? null : await loadMobileAlexaNowPlaying();
     const useAlexaNowPlaying = shouldUseMobileAlexaNowPlaying(alexaSnapshot);
     const payload = useAlexaNowPlaying ? alexaSnapshot.payload : canonicalPayload;
     const queue = mpdQueryRaw && !isMacMusic
@@ -1722,10 +1724,11 @@ export function registerMobileRoutes(app, deps = {}) {
       && !currentMobileTrack.disabled
       && Boolean(currentMobileTrack.track);
     const canonicalRating = Number(payload.rating);
-    const isFavorite = currentItemIsLocal ? Boolean(payload.isFavorite) : false;
-    const rating = currentItemIsLocal && Number.isFinite(canonicalRating)
-      ? Math.max(0, Math.min(5, Math.round(canonicalRating)))
-      : 0;
+    const isFavorite = (isMacMusic || currentItemIsLocal) && payload.isFavorite === true;
+    const rating = isMacMusic
+      ? (typeof payload.rating === 'number' && payload.rating >= 0 && payload.rating <= 5 ? payload.rating : null)
+      : (currentItemIsLocal && Number.isFinite(canonicalRating)
+        ? Math.max(0, Math.min(5, Math.round(canonicalRating))) : 0);
     const ratingDisabled = currentItemIsLocal
       ? payload.ratingDisabled === undefined
         ? true
@@ -1780,6 +1783,19 @@ export function registerMobileRoutes(app, deps = {}) {
         isMacMusic: true,
         outputDevice: 'Cavalli USB DAC',
         outputSampleRateHz: Number.isSafeInteger(payload.outputSampleRateHz) ? payload.outputSampleRateHz : null,
+        outputFormat: text(payload.outputFormat) || null,
+        outputChannels: Number.isSafeInteger(payload.outputChannels) ? payload.outputChannels : null,
+        sourceFormat: text(payload.sourceFormat) || null,
+        sourceSampleRateHz: positiveAudioInfoInteger(payload.sourceSampleRateHz),
+        sourceBitrateKbps: positiveAudioInfoInteger(payload.sourceBitrateKbps),
+        albumArtist: text(payload.albumArtist) || null,
+        composer: text(payload.composer) || null,
+        genre: text(payload.genre) || null,
+        trackNumber: positiveAudioInfoInteger(payload.trackNumber),
+        discNumber: positiveAudioInfoInteger(payload.discNumber),
+        favoriteDisabled: true,
+        ratingKind: text(payload.ratingKind) || null,
+        nextUpAvailable: false,
       } : {}),
       integrations: millsIntegrationConfigured
         ? {

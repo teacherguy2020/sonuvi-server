@@ -364,7 +364,7 @@
     const bar = el.querySelector('.progress-bar-wrapper');
     if (bar) {
       bar.classList.toggle('is-hidden', !showProgress);
-      bar.setAttribute('data-seekable', showProgress ? '1' : '0');
+      bar.setAttribute('data-seekable', showProgress && !np?.isMacMusic ? '1' : '0');
       const fill = bar.querySelector('.progress-fill');
       if (fill) fill.style.transform = `scaleX(${pct / 100})`;
       const handle = bar.querySelector('.progress-handle');
@@ -483,9 +483,12 @@
     const currentPlaylistBtn = (isLibraryTrack && ratingFile)
       ? `<button type="button" class="heroCurrentPlaylistBtn" data-hero-current-playlist="1" data-hero-current-playlist-file="${encodeURIComponent(ratingFile)}" title="Add currently playing track to playlist" aria-label="Add currently playing track to playlist"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v2H4V5zm0 6h16v2H4v-2zm0 6h10v2H4v-2zm13-1v-3h2v3h3v2h-3v3h-2v-3h-3v-2h3z"/></svg></button>`
       : '';
-    const starsRow = (isLibraryTrack && ratingFile)
-      ? `<div class="heroRating" aria-label="Rating">${[1,2,3,4,5].map((i)=>`<button type="button" class="heroRateStar ${i<=rating?'on':'off'}" data-hero-rate-file="${encodeURIComponent(ratingFile)}" data-hero-rate-val="${i}" title="Rate ${i} star${i>1?'s':''}">★</button>`).join('')}${currentPlaylistBtn}</div>`
+    const musicRating = np?.isMacMusic && typeof np.rating === 'number'
+      ? `<div class="heroRating" aria-label="Music rating: ${np.rating} out of 5">${[1,2,3,4,5].map(i => `<span class="heroRateStar ${i <= rating ? 'on' : 'off'}">★</span>`).join('')}</div>`
       : '';
+    const starsRow = musicRating || ((isLibraryTrack && ratingFile)
+      ? `<div class="heroRating" aria-label="Rating">${[1,2,3,4,5].map((i)=>`<button type="button" class="heroRateStar ${i<=rating?'on':'off'}" data-hero-rate-file="${encodeURIComponent(ratingFile)}" data-hero-rate-val="${i}" title="Rate ${i} star${i>1?'s':''}">★</button>`).join('')}${currentPlaylistBtn}</div>`
+      : '');
 
     const radioAlbum = String(np?.radioAlbum || np?.album || '').trim();
     let radioYear = String(np?.radioYear || np?.year || '').trim();
@@ -505,7 +508,7 @@
       : '';
     const metaRow = starsRow
       ? starsRow
-      : (albumYearText ? `<div class="heroSubline" style="color:var(--theme-text-secondary,#9fb1d9)">${albumYearText}</div>` : '');
+      : (albumYearText ? `<div class="heroSubline" style="color:var(--theme-text-secondary,#9fb1d9)">${np?.isMacMusic ? escHtml(albumYearText) : albumYearText}</div>` : '');
 
     const fmt = String(np?.encoded || np?.format || '').toUpperCase();
     const brRaw = String(np?.bitrate || '').trim();
@@ -536,9 +539,9 @@
         `<div class="np">` +
           (appleUrl
             ? `<a class="txt txtLink" href="${appleUrl}" target="_blank" rel="noopener noreferrer" title="Open in Apple Music">${text}</a>`
-            : `<div class="txt"${canOpenAlbumModal ? ` data-hero-open-album="1" data-hero-album="${encodeURIComponent(modalAlbum)}" data-hero-artist="${encodeURIComponent(modalArtist)}" data-hero-art="${encodeURIComponent(modalArt)}" title="Open album" style="cursor:pointer;"` : ''}>${text}</div>`) +
+            : `<div class="txt"${canOpenAlbumModal ? ` data-hero-open-album="1" data-hero-album="${encodeURIComponent(modalAlbum)}" data-hero-artist="${encodeURIComponent(modalArtist)}" data-hero-art="${encodeURIComponent(modalArt)}" title="Open album" style="cursor:pointer;"` : ''}>${np?.isMacMusic ? escHtml(text) : text}</div>`) +
           `${metaRow}` +
-          `${isAlexaMode
+          `${np?.isMacMusic ? '' : isAlexaMode
             ? renderAlexaTransportControls(np, randomOn)
             : (`<div class="heroTransportControls">` +
                 (isPodcast ? `<button class="tbtn tbtnSeek" data-a="seekback15" title="Back 15 seconds"><span style="font-size:13px;font-weight:700;">↺15</span></button>` : '') +
@@ -549,7 +552,7 @@
                 (!isRadioOrStream ? `<button class="tbtn tbtnFar" data-a="shuffle" title="Shuffle queue">${icon('shuffle')}</button>` : '') +
                 (isPodcast ? `<button class="tbtn tbtnSeek" data-a="seekfwd30" title="Forward 30 seconds"><span style="font-size:13px;font-weight:700;">30↻</span></button>` : '') +
               `</div>` )}` +
-          `<div class="progress-bar-wrapper${showProgress ? '' : ' is-hidden'}" data-seekable="${showProgress ? '1' : '0'}"><div class="progress-fill" style="transform:scaleX(${progressPct / 100})"></div><div class="progress-handle" style="left:${progressPct}%;"></div><div class="progress-tip" style="left:${progressPct}%">Drag to seek</div></div>` +
+          `<div class="progress-bar-wrapper${showProgress ? '' : ' is-hidden'}" data-seekable="${showProgress && !np?.isMacMusic ? '1' : '0'}"><div class="progress-fill" style="transform:scaleX(${progressPct / 100})"></div><div class="progress-handle" style="left:${progressPct}%;"></div><div class="progress-tip" style="left:${progressPct}%">Drag to seek</div></div>` +
           `${(!showProgress && (isRadioOrStream || isYoutube)) ? `<div class="heroLiveLine" style="order:5;font-size:12px;line-height:1.1;color:var(--theme-text-secondary,#9fb1d9);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;margin-top:6px;">${(state === 'playing' && !isAlexaMode) ? `<span class="heroLivePulse">${isYoutube ? 'Streaming' : 'Live'}</span> • ` : ''}${escHtml(liveLabel)}${liveBadge ? ` <span style="display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;border:1px solid rgba(251,191,36,.75);color:#fbbf24;background:rgba(251,191,36,.14);font-size:11px;font-weight:700;vertical-align:1px;">${liveBadge}</span>` : ''}</div>` : ''}` +
         `</div>` +
       `</div>`;
@@ -1563,7 +1566,7 @@
           loadAlexaWasPlaying(),
         ]);
 
-        const q = (qRes.status === 'fulfilled' && qRes.value) ? qRes.value : (lastQ || { items: [], playbackState: '' });
+        let q = (qRes.status === 'fulfilled' && qRes.value) ? qRes.value : (lastQ || { items: [], playbackState: '' });
         let np = (npRes.status === 'fulfilled' && npRes.value) ? npRes.value : (lastNp || {});
         const alexaWas = (awRes.status === 'fulfilled') ? awRes.value : null;
 
@@ -1576,7 +1579,9 @@
         const awModeActive = !!((awNp && awNp.modeActive) || (awWp && awWp.modeActive));
         const awFresh = !!aw?.fresh;
         const awPayload = (awNp && awNp.file) ? awNp : ((awWp && awWp.file) ? awWp : null);
-        if (awFresh && awModeActive && awPayload) {
+        if (np.isMacMusic) {
+          q = { items: [], playbackState: np.isPlaying ? 'playing' : 'paused' };
+        } else if (awFresh && awModeActive && awPayload) {
           const baseNp = np;
           np = { ...np, ...awPayload, alexaMode: true };
           // Preserve rating context from primary now-playing when Alexa payload lacks it.
@@ -1667,6 +1672,7 @@
           r: sigIsRadio,
           p: !!np?.isPodcast,
           x: !!np?.alexaMode,
+          mac: np?.isMacMusic ? [np.trackIdentity, np.rating] : null,
         });
 
         if (renderSig !== lastRenderSignature) {
@@ -1855,7 +1861,7 @@
       }
 
       const btn = ev.target instanceof Element ? ev.target.closest('button[data-a]') : null;
-      if (!btn || busy) return;
+      if (!btn || busy || lastNp?.isMacMusic) return;
       const action = String(btn.getAttribute('data-a') || '').trim().toLowerCase();
       if (action === 'radio-favs') {
         ev.preventDefault();

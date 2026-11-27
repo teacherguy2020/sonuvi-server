@@ -5,6 +5,7 @@ const freshForMs = 8000;
 const snapshotLimit = 600 * 1024;
 const label = value => typeof value === 'string' ? value.trim().slice(0, 256) : '';
 const seconds = value => Number.isFinite(value) && value >= 0 ? value : null;
+const positiveInteger = value => Number.isSafeInteger(value) && value > 0 ? value : null;
 
 // The operator relay writes this fixed private file over authenticated SSH.
 // It attests both Music's state and Cavalli ALSA ownership.
@@ -38,19 +39,36 @@ export function createMacMusicNowPlaying(file, { now = Date.now } = {}) {
       }
       const coverId = cover ? createHash('sha256').update(cover).digest('hex') : '';
       const artwork = cover ? `/art/current.jpg?macMusic=${coverId}` : '';
+      const elapsed = seconds(value.elapsedSec);
+      const duration = seconds(value.durationSec);
+      const rating = Number.isSafeInteger(value.rating100) && value.rating100 >= 0 && value.rating100 <= 100
+        ? value.rating100 / 20 : null;
+      const isFavorite = typeof value.favorited === 'boolean' ? value.favorited : null;
+      const sourceFormat = label(value.mediaKind);
+      const sourceSampleRateHz = positiveInteger(value.sourceSampleRateHz);
+      const sourceBitrateKbps = positiveInteger(value.sourceBitrateKbps);
       cached = {
-        cover, coverId,
+        cover, coverId, capturedAt: new Date(stat.mtimeMs).toISOString(),
         payload: {
           source: 'mac-music', isMacMusic: true, transport: 'audiolaz-link',
           state, isPlaying: state === 'play', title, artist, album, trackIdentity,
           displayMode: 'track', displayTitle: title, displayArtist: artist,
           displayLine3: album, displayConfidence: 'track',
           displayArtUrl: artwork, albumArtUrl: artwork,
-          elapsedSec: seconds(value.elapsedSec), durationSec: seconds(value.durationSec),
+          elapsed, duration, elapsedSec: elapsed, durationSec: duration,
+          albumArtist: label(value.albumArtist), composer: label(value.composer), genre: label(value.genre),
+          year: positiveInteger(value.year), trackNumber: positiveInteger(value.trackNumber),
+          trackCount: positiveInteger(value.trackCount), discNumber: positiveInteger(value.discNumber),
+          discCount: positiveInteger(value.discCount),
           isAirplay: false, isQobuz: false, isUpnp: false, isStream: false, isRadio: false,
-          sourceFormat: '', outputFormat: 'S32_LE', outputSampleRateHz: 192000,
-          outputChannels: 2, outputDevice: 'Cavalli USB DAC',
-          ratingDisabled: true, controls: { allowed: [] },
+          sourceFormat, sourceSampleRateHz, sourceBitrateKbps,
+          sourceAudioProvenance: 'music-track-properties',
+          outputFormat: value.outputFormat, outputSampleRateHz: value.outputSampleRateHz,
+          outputChannels: value.channels, outputDevice: 'Cavalli USB DAC',
+          rating, ratingKind: typeof value.ratingIsUser === 'boolean' && rating !== null
+            ? (value.ratingIsUser ? 'user' : 'computed') : null,
+          ratingDisabled: true, isFavorite, favoriteDisabled: true,
+          nextUpAvailable: false, controls: { allowed: [] },
         },
       };
       return cached;

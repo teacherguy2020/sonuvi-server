@@ -1200,7 +1200,16 @@ function renderStars(rating) {
   }
 
   // Keep row height stable while ratings metadata is still resolving.
-  if (ratingDisabled) {
+  const readOnly = lastNowPlayingData?.isMacMusic === true;
+  if (readOnly && typeof lastNowPlayingData.rating !== 'number') {
+    el.replaceChildren();
+    el.style.display = 'none';
+    return;
+  }
+  if (readOnly) el.setAttribute('aria-label', `Music rating: ${rating} out of 5`);
+  else el.removeAttribute('aria-label');
+
+  if (ratingDisabled && !readOnly) {
     if (ratingsAllowedNow()) {
       renderStarsLoading();
     } else {
@@ -1217,7 +1226,7 @@ function renderStars(rating) {
   for (let i = 1; i <= 5; i++) {
     const s = document.createElement('span');
     s.textContent = '★';
-    s.dataset.value = String(i);
+    if (!readOnly) s.dataset.value = String(i);
 
     // ✅ add filled vs dim class
     s.className = (i <= r) ? 'filled' : 'dim';
@@ -1502,7 +1511,7 @@ function fetchNowPlaying() {
           const baseNowPlaying = { ...data };
 
           // Alexa auto mode can optionally override with was-playing when fresh+active.
-          if (ALEXA_MODE_AUTO) {
+          if (ALEXA_MODE_AUTO && !data.isMacMusic) {
             const ap = await fetchAlexaPayload();
             if (ap) data = { ...data, ...ap, alexaMode: true };
           }
@@ -1772,7 +1781,10 @@ function fetchNowPlaying() {
        * Local-file progress animator
        * ========================= */
 
-      if (!isStream && !isAirplay && !isMillsMode) {
+      if (data.isMacMusic && pauseOrStop) {
+        stopProgressAnimator();
+        updateProgressBarPercent(dur > 0 ? 100 * Number(data.elapsed || 0) / dur : 0);
+      } else if (!isStream && !isAirplay && !isMillsMode) {
         let el  = Number(data.elapsed);
         let dur = Number(data.duration);
 
@@ -1788,7 +1800,7 @@ function fetchNowPlaying() {
             const expected = progressAnim.baseElapsed + (now - progressAnim.t0) / 1000;
 
             // Prevent backward jumps
-            if (el > expected - 0.25) {
+            if (data.isMacMusic || el > expected - 0.25) {
               progressAnim.baseElapsed = el;
               progressAnim.t0 = now;
             }
@@ -2061,6 +2073,7 @@ function updateNextUp({ isAirplay, isStream, data }) {
   fetch(NEXT_UP_URL, { cache: 'no-store' })
     .then(r => (r.ok ? r.json() : null))
     .then(x => {
+      if (lastNowPlayingData?.isMacMusic && x?.source !== 'mac-music') return;
       dlog('NextUp response <-', x);
 
       if (!x || x.ok !== true || !x.next) {
@@ -2378,6 +2391,10 @@ function pickStationName(data) {
 }
 
 function getDisplayRate(data) {
+  if (data?.isMacMusic) {
+    const rate = Number(data.outputSampleRateHz) / 1000;
+    return rate > 0 ? `Mac Music • DAC ${rate} kHz` : 'Mac Music';
+  }
   if (data?.alexaMode) return 'Alexa Mode';
 
   const isStream = data?.isStream === true;
@@ -2785,7 +2802,11 @@ function setFavoriteUI(isFav, file) {
 
   favBtn.classList.toggle('on', !!isFav);
   favBtn.dataset.isFavorite = isFav ? '1' : '0';
-  favBtn.dataset.file = file || '';
+  const readOnly = lastNowPlayingData?.isMacMusic === true;
+  favBtn.dataset.file = readOnly ? '' : file || '';
+  favBtn.disabled = readOnly;
+  favBtn.title = readOnly ? 'Music favorite (read only)' : 'Toggle favorite';
+  favBtn.setAttribute('aria-label', favBtn.title);
 }
 
 async function onToggleFavorite(ev) {
@@ -2837,6 +2858,14 @@ async function onToggleFavorite(ev) {
  * ========================= */
 
 function applyRatingFromNowPlaying(np) {
+  if (np?.isMacMusic) {
+    pendingRating = null;
+    lastRatingFile = '';
+    ratingDisabled = true;
+    currentRating = np.rating ?? 0;
+    renderStars(currentRating);
+    return;
+  }
   if (inferIsPodcast(np)) {
     pendingRating = null;
     clearStars();
@@ -3372,7 +3401,7 @@ if (titleEl) {
     ? rawArtUrl
     : '';
 
-  const continuityArtist = String(data.albumartist || data.artist || '').trim().toLowerCase();
+  const continuityArtist = String(data.albumArtist || data.albumartist || data.artist || '').trim().toLowerCase();
   const continuityAlbum  = String(data.album || '').trim().toLowerCase();
   const continuityKey = (!isRadio && !isAirplay && !isYouTubeStreamMode(data) && !podcastTrack && continuityAlbum)
     ? `${continuityArtist}|${continuityAlbum}`
@@ -3827,6 +3856,7 @@ function attachClickEventToAlbumArt() {
   const cmdUrl = (cmd) => `${COMMAND_BASE}/command/?cmd=${encodeURIComponent(cmd)}`;
 
   async function sendCmd(cmd) {
+    if (lastNowPlayingData?.isMacMusic) return;
     try {
       // no-cors is fine for "fire and forget" commands
       await fetch(cmdUrl(cmd), { method: "GET", mode: "no-cors", cache: "no-store" });
@@ -3841,6 +3871,7 @@ function attachClickEventToAlbumArt() {
   }
 
   async function sendSeekRel(seconds = 0) {
+    if (lastNowPlayingData?.isMacMusic) return;
     const n = Number(seconds || 0);
     if (!Number.isFinite(n) || !n) return;
     try {
