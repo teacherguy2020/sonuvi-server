@@ -1289,6 +1289,9 @@ export function registerMobileRoutes(app, deps = {}) {
     const nowPlaying = nowPlayingResult?.json && typeof nowPlayingResult.json === 'object'
       ? nowPlayingResult.json
       : {};
+    if (sanitizeMobileNowPlaying(nowPlaying).source === 'mac-music') {
+      return { ok: true, source: 'mac-music', next: null };
+    }
 
     let alexaMode = isMobileAlexaPayload(nowPlaying);
     if (!alexaMode) {
@@ -1522,7 +1525,8 @@ export function registerMobileRoutes(app, deps = {}) {
     const canonicalPayload = nowPlayingResult?.json && typeof nowPlayingResult.json === 'object'
       ? nowPlayingResult.json
       : {};
-    const alexaSnapshot = await loadMobileAlexaNowPlaying();
+    const isMacMusic = sanitizeMobileNowPlaying(canonicalPayload).source === 'mac-music';
+    const alexaSnapshot = isMacMusic ? null : await loadMobileAlexaNowPlaying();
     const payload = shouldUseMobileAlexaNowPlaying(alexaSnapshot)
       ? alexaSnapshot.payload
       : canonicalPayload;
@@ -1554,7 +1558,7 @@ export function registerMobileRoutes(app, deps = {}) {
     const alexaSnapshot = await loadMobileAlexaNowPlaying();
     const useAlexaNowPlaying = shouldUseMobileAlexaNowPlaying(alexaSnapshot);
     const payload = useAlexaNowPlaying ? alexaSnapshot.payload : canonicalPayload;
-    const queue = mpdQueryRaw
+    const queue = mpdQueryRaw && !isMacMusic
       ? await loadMobileQueue(req).catch(() => null)
       : null;
     const currentItem = useAlexaNowPlaying
@@ -1642,7 +1646,7 @@ export function registerMobileRoutes(app, deps = {}) {
     const isQobuz = payload.isQobuz === true
       || text(payload.source).toLowerCase() === 'qobuz-connect'
       || text(payload.streamKind).toLowerCase() === 'qobuz-connect';
-    const prefersCanonicalArtwork = (isRadio && appleMusicUrl) || isQobuz;
+    const prefersCanonicalArtwork = (isRadio && appleMusicUrl) || isQobuz || isMacMusic;
     const canonicalArtwork = (isMillsDisplay || prefersCanonicalArtwork)
       ? [payload.displayArtUrl, payload.albumArtUrl, payload.altArtUrl]
         .map((value) => safeArtworkReference(req, value))
@@ -1772,6 +1776,11 @@ export function registerMobileRoutes(app, deps = {}) {
       isUpnp,
       animatedArt,
       ...sanitizeMobileNowPlaying(payload),
+      ...(isMacMusic ? {
+        isMacMusic: true,
+        outputDevice: 'Cavalli USB DAC',
+        outputSampleRateHz: Number.isSafeInteger(payload.outputSampleRateHz) ? payload.outputSampleRateHz : null,
+      } : {}),
       integrations: millsIntegrationConfigured
         ? {
           mills: {

@@ -13,7 +13,13 @@ function assertPlaybackAllowed(command) {
     return ['play', 'playid', 'next', 'previous', 'seek', 'seekid', 'seekcur'].includes(verb)
       || (verb === 'pause' && value !== '1');
   });
-  if (canStart && playbackHoldProvider()) {
+  const hold = canStart && playbackHoldProvider();
+  if (hold === 'mac-music') {
+    const error = new Error('MPD playback is held while Mac Music owns the DAC');
+    error.code = 'MAC_MUSIC_PLAYBACK_HELD';
+    throw error;
+  }
+  if (hold) {
     const error = new Error('MPD playback is held while Mills owns audio');
     error.code = 'MILLS_PLAYBACK_HELD';
     throw error;

@@ -346,6 +346,7 @@ export function sanitizeMobileUpnpQueue(snapshot = {}) {
 
 function sourceForNowPlaying(payload = {}) {
   const explicit = text(payload.source, 64).toLowerCase();
+  if (explicit === 'mac-music' && payload.isMacMusic === true) return 'mac-music';
   if (explicit === 'upnp-sonuvi' && text(payload.controller, 64).toLowerCase() === 'sonuvi') {
     return 'upnp-sonuvi';
   }
@@ -366,7 +367,7 @@ export function sanitizeMobileNowPlaying(payload = {}) {
     controller: source === 'upnp-sonuvi'
       ? 'sonuvi'
       : (source === 'qobuz-connect' ? 'qobuz-connect' : ''),
-    transport: source === 'upnp-sonuvi' ? 'upnp' : '',
+    transport: source === 'upnp-sonuvi' ? 'upnp' : (source === 'mac-music' ? 'audiolaz-link' : ''),
     renderer: source === 'upnp-sonuvi' ? sanitizeRendererIdentity(payload.renderer) : null,
     ownsAudio: ownsUpnp,
     generation: source === 'upnp-sonuvi' ? text(payload.generation, 128) : '',

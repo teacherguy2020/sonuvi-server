@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
 import { isQobuzCurrentArtReference } from '../lib/qobuz-connect.mjs';
+import { requestedMacMusicCover } from '../lib/mac-music-now-playing.mjs';
 
 async function fetchMoodeCoverBytes(ref, deps) {
   const { agentForUrl, normalizeCoverUrl, MOODE_BASE_URL, dispatcherForUrl } = deps;
@@ -108,6 +109,7 @@ export function registerArtRoutes(app, deps) {
     fetchCurrentSong,
     fetchCurrentStatus,
     getQobuzNowPlaying,
+    getMacMusicNowPlaying,
     resolveBestArtForCurrentSong,
     normalizeArtKey,
     updateArtCacheIfNeeded,
@@ -115,6 +117,23 @@ export function registerArtRoutes(app, deps) {
     artPathBgForKey,
     safeIsFile,
   } = deps;
+
+  const serveMacMusicArt = async (req, res, blurred = false) => {
+    const requested = requestedMacMusicCover(req.query);
+    const current = getMacMusicNowPlaying?.();
+    if (!requested && (req.query?.v || !current)) return false;
+    if (!current?.cover || (requested && requested !== current.coverId)) {
+      res.status(404).end();
+      return true;
+    }
+    const bytes = blurred
+      ? await sharp(current.cover, { limitInputPixels: 640 * 640 }).resize(640, 640, { fit: 'cover' }).blur(16).jpeg().toBuffer()
+      : current.cover;
+    res.set('Content-Type', 'image/jpeg');
+    res.set('Cache-Control', 'no-store');
+    res.status(200).send(bytes);
+    return true;
+  };
 
   const resolveCurrentBestArt = async () => {
     try {
@@ -213,6 +232,7 @@ export function registerArtRoutes(app, deps) {
 
   const handleCurrentArt = async (req, res) => {
     try {
+      if (await serveMacMusicArt(req, res)) return;
       const v = String(req.query.v || '').trim();
       if (v) {
         // Qobuz payloads use an opaque fingerprint on the mediated current-art
@@ -266,6 +286,7 @@ export function registerArtRoutes(app, deps) {
 
   app.get('/art/current_640.jpg', async (req, res) => {
     try {
+      if (await serveMacMusicArt(req, res)) return;
       const best = await resolveCurrentBestArt();
       if (!best) return res.status(404).end();
 
@@ -298,6 +319,7 @@ export function registerArtRoutes(app, deps) {
 
   app.get('/art/current_bg_640_blur.jpg', async (req, res) => {
     try {
+      if (await serveMacMusicArt(req, res, true)) return;
       const v = String(req.query.v || '').trim();
       if (v) {
         if (isQobuzCurrentArtReference(v)) {

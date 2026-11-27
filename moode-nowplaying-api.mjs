@@ -293,6 +293,7 @@ import { registerRatingRoutes } from './src/routes/rating.routes.mjs';
 import { registerQueueRoutes } from './src/routes/queue.routes.mjs';
 import { registerTrackRoutes } from './src/routes/track.routes.mjs';
 import { registerArtRoutes, serveTrackArtwork } from './src/routes/art.routes.mjs';
+import { createMacMusicNowPlaying } from './src/lib/mac-music-now-playing.mjs';
 import { registerMobileRoutes } from './src/routes/mobile.routes.mjs';
 import { configureBrowseIndexQuality, getBrowseIndex as getMpdBrowseIndex, getBrowseIndexStatus as getMpdBrowseIndexStatus } from './src/lib/browse-index.mjs';
 import { createRuntimeBrowseIndexProvider } from './src/lib/fresh-install-browse-index.mjs';
@@ -351,7 +352,18 @@ import {
 } from './src/routes/seeburg.routes.mjs';
 import { registerMultiphoneRoutes } from './src/routes/multiphone.routes.mjs';
 import { getMillsIntegrationState, registerMillsRoutes, isMillsPlaybackHeld } from './src/routes/mills.routes.mjs';
-setMpdPlaybackHoldProvider(isMillsPlaybackHeld);
+const readMacMusic = createMacMusicNowPlaying(path.join(RUNTIME_STATE_PATHS.dataRoot, 'mac-music-now-playing.json'));
+function currentMacMusic() {
+  const snapshot = readMacMusic();
+  if (!snapshot || isMillsPlaybackHeld()) return null;
+  try {
+    return readEffectiveRuntimeConfig(RUNTIME_STATE_PATHS.configPath).plugins?.alexa?.enabled === true
+      ? null : snapshot;
+  } catch {
+    return null;
+  }
+}
+setMpdPlaybackHoldProvider(() => isMillsPlaybackHeld() || (readMacMusic() ? 'mac-music' : false));
 import { HarmonyHubClient, sendHarmonyIrCommand } from './src/services/harmony.service.mjs';
 import { createAppleAboutService } from './src/services/apple-about.service.mjs';
 import { createAppleCatalogSearchService } from './src/services/apple-catalog-search.service.mjs';
@@ -7097,6 +7109,8 @@ async function enrichNowPlayingAbout({ artist = '', title = '', album = '', trac
 }
 
 app.get('/now-playing', async (req, res) => {
+  const macMusic = currentMacMusic();
+  if (macMusic) return res.set('Cache-Control', 'no-store').json(macMusic.payload);
   const debug = req.query.debug === '1';
   const dlog = (...args) => { if (debug) log.debug(...args); };
   let currentQobuzState = null;
@@ -8909,6 +8923,7 @@ app.post('/debug/radio-metadata-log/clear', async (req, res) => {
 });
 
 app.get('/next-up', async (req, res) => {
+  if (currentMacMusic()) return res.json({ ok: true, next: null });
   const debug = req.query.debug === '1';
 
   // moOde coverart.php expects the MPD-style file path URL-encoded after the slash
@@ -9181,6 +9196,7 @@ async function getAirplayCoverUrlFromAplmeta(MOODE_BASE_URL) {
 
 registerArtRoutes(app, {
   MOODE_BASE_URL,
+  getMacMusicNowPlaying: currentMacMusic,
   fetchJson,
   fetchCurrentSong,
   fetchCurrentStatus,

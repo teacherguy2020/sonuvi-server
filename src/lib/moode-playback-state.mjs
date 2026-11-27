@@ -6,7 +6,7 @@ import {runtimeStatePaths} from './runtime-state-paths.mjs';
 export function projectMoodePlaybackState(value, millsWakeEnabled=true) {
   if (!value || typeof value !== 'object' || !['play','pause','stop','stopped','idle'].includes(value.state)) throw Error('Invalid playback state');
   const flag = key => value[key] === true;
-  return {state:value.state,millsMode:millsWakeEnabled && (flag('millsMode') || value.displayMode==='mills'),displayMode:millsWakeEnabled && value.displayMode==='mills'?'mills':'ordinary',isAirplay:flag('isAirplay'),isUpnp:flag('isUpnp'),isStream:flag('isStream'),isQobuz:flag('isQobuz') || value.source==='qobuz-connect'};
+  return {state:value.state,millsMode:millsWakeEnabled && (flag('millsMode') || value.displayMode==='mills'),displayMode:millsWakeEnabled && value.displayMode==='mills'?'mills':'ordinary',isAirplay:flag('isAirplay'),isUpnp:flag('isUpnp'),isStream:flag('isStream'),isQobuz:flag('isQobuz') || value.source==='qobuz-connect',...(value.source==='mac-music' && flag('isMacMusic') ? {isMacMusic:true} : {})};
 }
 // A dedicated machine grant, independent of browser sessions and telemetry writes.
 // No metadata, URLs, arbitrary upstreams, or control operations are exposed.
