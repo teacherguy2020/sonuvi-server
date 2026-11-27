@@ -81,3 +81,23 @@ test('private Mac Music snapshot projects current art and expires with the recei
   await routes.get('/art/current.jpg')({ query: { v: current.payload.displayArtUrl } }, res);
   assert.equal(res.code, 404);
 });
+
+test('Mac Music retains ownership across verified Cavalli PCM rates', async t => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'sonuvi-mac-music-rates-'));
+  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+  const file = path.join(directory, 'snapshot.json');
+  const snapshot = {
+    version: 1, ownsCavalli: true, outputFormat: 'S32_LE', channels: 2,
+    state: 'play', title: 'Fixture', persistentId: '0123456789ABCDEF',
+  };
+  for (const rate of [44100, 48000, 88200, 96000, 176400, 192000]) {
+    await fs.writeFile(file, JSON.stringify({ ...snapshot, outputSampleRateHz: rate }));
+    const read = createMacMusicNowPlaying(file);
+    assert.equal(read()?.payload?.outputSampleRateHz, rate);
+  }
+  for (const invalid of [{ outputSampleRateHz: 384000 }, { outputFormat: 'SPECIAL' }, { ownsCavalli: false }]) {
+    await fs.writeFile(file, JSON.stringify({ ...snapshot, outputSampleRateHz: 192000, ...invalid }));
+    const read = createMacMusicNowPlaying(file);
+    assert.equal(read(), null);
+  }
+});

@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 
 const freshForMs = 8000;
 const snapshotLimit = 600 * 1024;
+const cavalliPcmRates = new Set([44100, 48000, 88200, 96000, 176400, 192000]);
 const label = value => typeof value === 'string' ? value.trim().slice(0, 256) : '';
 const seconds = value => Number.isFinite(value) && value >= 0 ? value : null;
 const positiveInteger = value => Number.isSafeInteger(value) && value > 0 ? value : null;
@@ -15,13 +16,13 @@ export function createMacMusicNowPlaying(file, { now = Date.now } = {}) {
   return () => {
     try {
       const stat = fs.lstatSync(file);
-      const age = now() - stat.mtimeMs;
+      const age = now() - Math.floor(stat.mtimeMs);
       if (!stat.isFile() || stat.size > snapshotLimit || age < 0 || age > freshForMs) return null;
       if (stat.mtimeMs === previousMtime) return cached;
       previousMtime = stat.mtimeMs;
       cached = null;
       const value = JSON.parse(fs.readFileSync(file, 'utf8'));
-      if (value.version !== 1 || value.ownsCavalli !== true || value.outputSampleRateHz !== 192000 ||
+      if (value.version !== 1 || value.ownsCavalli !== true || !cavalliPcmRates.has(value.outputSampleRateHz) ||
           value.outputFormat !== 'S32_LE' || value.channels !== 2) return null;
 
       const state = label(value.state);
