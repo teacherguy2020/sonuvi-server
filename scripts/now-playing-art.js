@@ -212,6 +212,21 @@
     return null;
   }
 
+  function motionMediaUrl(result) {
+    const raw = String(result?.mediaUrl || result?.hit?.mp4 || '').trim();
+    // The gateway names its canonical host, but the kiosk signs in on its LAN alias.
+    // Keep the gateway's cookie-authenticated media on the current browser origin.
+    if (root.SonuviControllerWeb && result?.mediaUrl) {
+      try {
+        const url = new URL(raw, location.origin);
+        if (/^\/v1\/mobile\/animated-art\/media\/[a-f0-9]{40}\.mp4$/.test(url.pathname)) {
+          return new URL(url.pathname, location.origin).href;
+        }
+      } catch {}
+    }
+    return raw;
+  }
+
   async function resolveLocalMotionMp4(artist, album, base = '') {
     const a = String(artist || '').trim();
     const b = String(album || '').trim();
@@ -228,7 +243,7 @@
         const url = `${api}${globalThis.SonuviControllerWeb ? "/v1/mobile/animated-art" : "/config/library-health/animated-art/lookup"}?artist=${encodeURIComponent(a)}&album=${encodeURIComponent(b)}`;
         const r = await fetch(url, { headers, cache: 'no-store' });
         const j = await r.json().catch(() => ({}));
-        const mp4 = String(j?.mediaUrl || j?.hit?.mp4 || '').trim();
+        const mp4 = motionMediaUrl(j);
         if (mp4) {
           motionCache.local.set(key, { state: 'ready', value: mp4 });
           return mp4;
@@ -260,7 +275,7 @@
         const r = await fetch(endpoint, { headers, cache: 'no-store' });
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         const j = await r.json().catch(() => ({}));
-        const mp4 = String(j?.mediaUrl || j?.hit?.mp4 || '').trim();
+        const mp4 = motionMediaUrl(j);
         if (mp4) {
           motionCache.apple.set(normalized, { state: 'ready', value: mp4 });
           return mp4;

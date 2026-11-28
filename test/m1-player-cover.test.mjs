@@ -17,7 +17,7 @@ function display() {
     URL, API_BASE: 'http://display.test', ENABLE_BACKGROUND_ART: true, IS_PUBLIC: false,
     currentTrackKey: '', currentAlexaMode: false, isAirplay: false, isStream: false, isRadio: false,
     currentIsPodcast: false, justResumedFromPause: false, lastAlbumContinuityKey: '',
-    lastAlbumArtKey: '', lastAlbumArtUrl: '', fgLoadingKey: '', artEl: null,
+    lastAlbumArtKey: '', lastAlbumArtUrl: '', fgLoadingKey: '', paintedMacAlbum: '', artEl: null,
     isYouTubeStreamMode: () => false, paints: [],
   });
   vm.runInContext(section('function normalizeArtKey', 'function normalizeDashSpacing'), state);
@@ -25,6 +25,7 @@ function display() {
     function updateUI(data) {
       ${section('  const alt     = String(data.altArtUrl', '  setAlbumArtAppleLink((isRadio')}
       if (effectiveArtKey !== lastAlbumArtKey) paints.push([effectiveArtKey, effectiveFgUrl, effectiveBgArtUrl]);
+      paintedMacAlbum = effectiveArtKey ? macAlbum : '';
       lastAlbumArtKey = effectiveArtKey;
       lastAlbumArtUrl = effectiveFgUrl;
       lastAlbumContinuityKey = continuityKey;
@@ -50,13 +51,16 @@ test('successive M1 albums repaint foreground and background without reloading',
   assert.equal(d.paints.length, 2);
   assert.ok(d.paints[1].every(value => value.includes('b'.repeat(64))));
 });
-test('M1 accepts changed art within an album and after metadata; stable polls do not repaint', () => {
+test('M1 holds a painted cover within the album and accepts late art for the next album', () => {
   const d = display();
   d.poll('First', 'Album A', cover('a'));
   d.poll('Second', 'Album A', cover('a'));
   d.poll('Second', 'Album A', cover('b'));
   d.poll('Second', 'Album A', cover('b') + '&t=123#fragment');
-  assert.deepEqual(d.paints.map(p => p[0]), [cover('a'), cover('b')]);
+  assert.deepEqual(d.paints.map(p => p[0]), [cover('a')]);
+  d.poll('Third', 'Album B', '');
+  d.poll('Third', 'Album B', cover('c'));
+  assert.equal(d.paints.at(-1)[0], cover('c'));
 });
 test('other player artwork retains its cache and continuity rules', () => {
   const d = display();

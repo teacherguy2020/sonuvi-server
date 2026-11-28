@@ -21,6 +21,7 @@ const DEBUG = false;
 const dlog = DEBUG ? console.log.bind(console) : () => {};
 const TEST_RADIO_FOOTER_TEXT = false;
 
+let paintedMacAlbum = '';
 let fgLoadingKey = '';
 let fgLoadingUrl = '';
 let radioFooterActive = false;
@@ -549,7 +550,9 @@ function setMotionArtVideo(mp4Url, posterUrl = '', trackKey = '') {
     return;
   }
 
-  if (posterUrl) videoEl.setAttribute('poster', posterUrl);
+  if (posterUrl && videoEl.getAttribute('poster') !== posterUrl) {
+    videoEl.setAttribute('poster', posterUrl);
+  }
   const oldSrc = String(videoEl.getAttribute('src') || '').trim();
   if (oldSrc !== src) {
     videoEl.setAttribute('src', src);
@@ -2461,7 +2464,14 @@ function normalizeArtKey(url) {
 }
  
 
+function macAlbumKey(data) {
+  const artist = String(data.albumArtist || data.albumartist || data.artist || '').trim().toLowerCase();
+  const album = String(data.album || '').trim().toLowerCase();
+  return artist && album ? JSON.stringify([artist, album]) : '';
+}
+
 function macArtworkChanged(data) {
+  if (paintedMacAlbum && paintedMacAlbum === macAlbumKey(data) && lastAlbumArtKey) return false;
   const key = normalizeArtKey(data.displayArtUrl || data.albumArtUrl);
   return key !== (fgLoadingKey || lastAlbumArtKey);
 }
@@ -3003,7 +3013,7 @@ function clearRadioFooterIfActive() {
  * ========================= */
 
 
-function setForegroundArtWithPreload(imgEl, fgUrl, artKey) {
+function setForegroundArtWithPreload(imgEl, fgUrl, artKey, macAlbum = '') {
   if (!imgEl) return;
 
   const url = String(fgUrl || '').trim();
@@ -3040,6 +3050,7 @@ function setForegroundArtWithPreload(imgEl, fgUrl, artKey) {
     if (myToken !== fgReqToken) return cleanup();
     if (fgLoadingKey !== key || fgLoadingUrl !== url) return cleanup();
 
+    paintedMacAlbum = macAlbum;
     lastAlbumArtKey = key;
     lastAlbumArtUrl = url;
     fgLoadingKey = '';
@@ -3412,7 +3423,10 @@ if (titleEl) {
   const continuityKey = (!isRadio && !isAirplay && !isYouTubeStreamMode(data) && !podcastTrack && continuityAlbum)
     ? `${continuityArtist}|${continuityAlbum}`
     : '';
-  const sameAlbumRun = !!(!data.isMacMusic && continuityKey && continuityKey === lastAlbumContinuityKey && lastAlbumArtKey && lastAlbumArtUrl);
+  const macAlbum = data.isMacMusic ? macAlbumKey(data) : '';
+  if (paintedMacAlbum !== macAlbum) paintedMacAlbum = '';
+  const keepAlbumCover = !data.isMacMusic || (macAlbum && macAlbum === paintedMacAlbum);
+  const sameAlbumRun = !!(keepAlbumCover && continuityKey && continuityKey === lastAlbumContinuityKey && lastAlbumArtKey && lastAlbumArtUrl);
 
   // Detect placeholder / missing
   const needsInitialPaint =
@@ -3564,7 +3578,10 @@ if (titleEl) {
   const artKeyChanged = (effectiveArtKey !== lastAlbumArtKey);
   if (needsInitialPaint || artKeyChanged) {
     // Important: do NOT set lastAlbumArtKey here — only after load succeeds
-    setForegroundArtWithPreload(artEl, effectiveFgUrl, effectiveArtKey);
+    setForegroundArtWithPreload(artEl, effectiveFgUrl, effectiveArtKey, macAlbum);
+  } else if (macAlbum && !fgLoadingKey) {
+    // Albums may legitimately share the same already-loaded image.
+    paintedMacAlbum = macAlbum;
   }
 
   lastAlbumContinuityKey = continuityKey || '';
