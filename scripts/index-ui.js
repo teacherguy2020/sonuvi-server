@@ -1821,7 +1821,7 @@ function fetchNowPlaying() {
         if (currentAlexaMode) {
           currentTrackKey = baseKey;
           try { updateUI(data); } catch (e) { console.warn('[alexa updateUI] failed:', e); }
-        } else if (trackChanged) {
+        } else if (trackChanged || (data.isMacMusic && macArtworkChanged(data))) {
           currentTrackKey = baseKey;
           updateUI(data);
         }
@@ -2441,12 +2441,13 @@ function normalizeArtKey(url) {
   // The file query is part of the identity for the station-logo resolver;
   // dropping it makes every station look like the same cached image.
   if (/\/art\/radio-logo\.jpg(?:\?|$)/i.test(withoutFragment)) return withoutFragment;
-  // Qobuz Connect uses a stable artwork fingerprint on current-art URLs so
-  // the display can repaint when the remote album changes. Preserve only
-  // that meaningful query-bearing identity; ordinary cache-busters below
-  // should still be ignored.
+  // M1 and Qobuz current-art URLs carry cover fingerprints in the query.
   try {
     const parsed = new URL(withoutFragment, 'http://sonuvi.invalid');
+    const macFingerprint = parsed.searchParams.get('macMusic') || '';
+    if (/^\/art\/current\.jpg$/i.test(parsed.pathname) && /^[a-f0-9]{64}$/i.test(macFingerprint)) {
+      return withoutFragment.split('?')[0] + '?macMusic=' + macFingerprint;
+    }
     const qobuzFingerprint = parsed.searchParams.get('qobuz') || '';
     if (
       /\/art\/current(?:_320)?\.jpg$/i.test(parsed.pathname) &&
@@ -2459,6 +2460,11 @@ function normalizeArtKey(url) {
   return withoutFragment.split('?')[0];
 }
  
+
+function macArtworkChanged(data) {
+  const key = normalizeArtKey(data.displayArtUrl || data.albumArtUrl);
+  return key !== (fgLoadingKey || lastAlbumArtKey);
+}
 
 function normalizeDashSpacing(s) {
   return String(s || '')
@@ -3406,7 +3412,7 @@ if (titleEl) {
   const continuityKey = (!isRadio && !isAirplay && !isYouTubeStreamMode(data) && !podcastTrack && continuityAlbum)
     ? `${continuityArtist}|${continuityAlbum}`
     : '';
-  const sameAlbumRun = !!(continuityKey && continuityKey === lastAlbumContinuityKey && lastAlbumArtKey && lastAlbumArtUrl);
+  const sameAlbumRun = !!(!data.isMacMusic && continuityKey && continuityKey === lastAlbumContinuityKey && lastAlbumArtKey && lastAlbumArtUrl);
 
   // Detect placeholder / missing
   const needsInitialPaint =
