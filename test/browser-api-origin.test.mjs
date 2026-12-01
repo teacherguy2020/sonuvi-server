@@ -27,12 +27,28 @@ test('HTTP artwork and safe HTTPS artwork remain unchanged',()=>{
  assert.equal(art('https://sonuvi.local').trackUrl('https://cdn.example.test/image.jpg','song.flac'),'https://cdn.example.test/image.jpg');
  assert.equal(art('https://sonuvi.local').trackUrl('/art/track.jpg','song.flac'),'https://sonuvi.local/art/track.jpg');
 });
-const pages=['app.html','index.html','player-render.html','player.html','peppy.html','config.html','controller-now-playing.html','controller-now-playing-grid.html','controller-now-playing-tablet.html','diagnostics.html','display.html','visualizer.html','mobile.html','kiosk-designer.html'];
-test('all affected pages parse and load the current shared helper before consumers',()=>{
- for(const page of pages){
-  if(page==='config.html')continue; // Master Settings uses the authenticated same-origin gateway; browser-tested separately.
+const artworkHelperVersions={
+ 'app.html':'20261028-https1',
+ 'index.html':'20261128-album-motion',
+ 'player-render.html':'20261128-album-motion',
+ 'player.html':'20261028-https1',
+ 'peppy.html':'20261028-https1',
+ 'controller-now-playing.html':'20261128-album-motion',
+ 'controller-now-playing-grid.html':'20261128-album-motion',
+ 'controller-now-playing-tablet.html':'20261128-album-motion',
+ 'diagnostics.html':'20261028-https1',
+ 'display.html':'20261028-https1',
+ 'visualizer.html':'20261028-https1',
+ 'mobile.html':'20261028-https1',
+ 'kiosk-designer.html':'20261028-https1',
+};
+const staleArtworkHelper='scripts/now-playing-art.js?v=20261028-https1';
+test('all affected pages parse and load their expected shared helper before consumers',()=>{
+ for(const [page,version] of Object.entries(artworkHelperVersions)){
   const s=fs.readFileSync(path.join(root,page),'utf8');
-  assert.match(s,/scripts\/now-playing-art\.js\?v=20261028-https1/,page);
+  const expectedArtworkHelper=`scripts/now-playing-art.js?v=${version}`;
+  assert.ok(s.includes(expectedArtworkHelper),`${page} is missing ${expectedArtworkHelper}`);
+  if(version!=='20261028-https1')assert.equal(s.includes(staleArtworkHelper),false,`${page} must not retain the stale artwork helper tag`);
   if(s.includes('scripts/index-ui.js'))assert(s.indexOf('scripts/now-playing-art.js')<s.indexOf('scripts/index-ui.js'),page);
   for(const [index,m] of [...s.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)].entries()){
    if(/\bsrc\s*=/.test(m[1])||/type=["'](?:application\/(?:ld\+)?json|importmap)/i.test(m[1]))continue;
