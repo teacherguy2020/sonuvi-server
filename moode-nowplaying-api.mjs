@@ -3,6 +3,7 @@ import { registerRemoteAccessRoute, createRemoteNativeListener, REMOTE_PROXY_POR
 import { registerDeferredPlaybackRoutes } from './src/routes/deferred-playback.routes.mjs';
 import { createAlexaHomeHandoff, createAlexaLocalOutputSynchronizer } from './src/lib/alexa-home-handoff.mjs';
 import { stopAlexaWebhookForHomeHandoff } from './src/lib/alexa-stop-webhook.mjs';
+import { createLegacyPlayFileHandler } from './src/routes/legacy-play-file.routes.mjs';
 /**
  * moode-nowplaying-api.mjs -- moOde Now-Playing API (Pi4)
  *
@@ -6792,36 +6793,18 @@ app.post('/mpd/shuffle', async (req, res) => {
   }
 });
 
-app.post('/mpd/play-file', async (req, res) => {
-  try {
-    const file = String(req.body?.file || '').trim();
-
-    if (!file) {
-      return res.status(400).json({
-        ok: false,
-        error: 'Missing file',
-      });
-    }
-
-    // moOde expects URL-encoded path, no quotes
-    const encodedPath = encodeURIComponent(file);
-
-    const url = `${MOODE_BASE_URL}/command/?cmd=play_item%20${encodedPath}`;
-
-    await fetch(url, { cache: 'no-store' });
-
-    return res.json({
-      ok: true,
-      file,
-    });
-
-  } catch (e) {
-    return res.status(500).json({
-      ok: false,
-      error: e?.message || String(e),
-    });
-  }
+const legacyPlayFileHandler = createLegacyPlayFileHandler({
+  authorizeControllerDispatch,
+  requireTrackKey,
+  releaseAlexaForHomePlayback,
+  fetchImpl: fetch,
+  moodeBaseUrl: MOODE_BASE_URL,
 });
+// Paired Home controller requests hand off Alexa before moOde play_item.
+// Track-Key-only Alexa skill traffic intentionally remains a compatibility
+// bypass; generic MPD, Mabel deferred start, and Mills/FIFO routes do not use
+// this Home-controller path.
+app.post('/mpd/play-file', legacyPlayFileHandler);
 
 app.post('/mpd/add-file', async (req, res) => {
   try {

@@ -19,6 +19,7 @@ export const isLoopbackAddress = (value) => ['127.0.0.1','::1','::ffff:127.0.0.1
 const radioPreview = '/config/queue-wizard/radio-preview';
 const podcastEpisodes = '/podcasts/episodes/list';
 const playback = '/config/diagnostics/playback';
+const legacyPlayFile = '/mpd/play-file';
 const transportActions = new Set(['play', 'pause', 'toggle', 'next', 'prev', 'previous', 'stop', 'shuffle', 'shufflequeue', 'undoshuffle', 'repeat']);
 function validPlaybackBody(body) {
   if (typeof body.action !== 'string') return false;
@@ -33,6 +34,9 @@ export function validControllerBody({ method = 'GET', pathname, body } = {}) {
   if (method.toUpperCase() !== 'POST') return true;
   if (!body || typeof body !== 'object' || Array.isArray(body)) return false;
   if (pathname === playback) return validPlaybackBody(body);
+  // The legacy podcast UI uses this only through the paired controller gateway.
+  // The server uses that verified dispatch as Home playback provenance.
+  if (pathname === legacyPlayFile) return Object.keys(body).length === 1 && typeof body.file === 'string' && body.file.trim().length > 0 && body.file.length <= 4096 && !/[\x00-\x1f]/.test(body.file);
   if (pathname === podcastEpisodes) {
     if (Object.keys(body).some(k => !['rss', 'limit'].includes(k)) || typeof body.rss !== 'string' || body.rss.length > 2048 || /[\x00-\x1f]/.test(body.rss)) return false;
     try { const url = new URL(body.rss); if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return false; } catch { return false; }
@@ -46,7 +50,7 @@ export function validControllerBody({ method = 'GET', pathname, body } = {}) {
   return body.maxStations === undefined || (Number.isInteger(body.maxStations) && body.maxStations >= 1 && body.maxStations <= 10000);
 }
 export function isControllerDispatchable({ method = 'GET', pathname = '' } = {}) {
-  return (method.toUpperCase() === 'GET' && reads.has(pathname)) || (method.toUpperCase() === 'POST' && [radioPreview, podcastEpisodes, playback].includes(pathname));
+  return (method.toUpperCase() === 'GET' && reads.has(pathname)) || (method.toUpperCase() === 'POST' && [radioPreview, podcastEpisodes, playback, legacyPlayFile].includes(pathname));
 }
 export function validControllerTarget(target, method = 'GET') {
   try {
