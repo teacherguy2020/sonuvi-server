@@ -54,3 +54,13 @@ site, then publish the GitHub Wiki if the change belongs in the public Wiki.
 Keep generated/published copies out of direct authoring workflows.
 
 *Last reviewed: 2026-09-22 America/Chicago*
+
+## Current ecosystem reference
+
+- [Architecture](wiki-source/architecture.md)
+- [Capability matrix and evidence](wiki-source/platform-capabilities.md)
+- [OpenHome and DLNA](wiki-source/openhome-dlna.md)
+- [Mac Music and AudioLaz](wiki-source/mac-music-audiolaz.md)
+- [Sonuvi tvOS](wiki-source/sonuvi-tvos.md)
+- [Audio quality and transcoding](wiki-source/audio-quality-transcoding.md)
+- [Deployment and storage](wiki-source/deployment-storage.md)

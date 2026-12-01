@@ -11,6 +11,42 @@ confidence: high
 
 # playback authority by mode
 
+## Current multi-source authority map (2026-12-01)
+
+| Path | Playback and queue authority | Server's current role |
+| --- | --- | --- |
+| moOde / MPD | MPD | Home commands, queue shaping and normalized state |
+| Qobuz Connect | Enhanced PiBuZ receiver/session | Fresh ownership guards, supported transport, saved queues, explicit release |
+| Mac Music / AudioLaz | Mac Music plus external capture/output lifecycle | Fresh metadata/art overlay and MPD hold; no transport controls |
+| Native tvOS / Apple Music | TV AVFoundation or ApplicationMusicPlayer | Local catalog/media and Home APIs; native remote state is separate |
+| iOS native playback | Device AVFoundation/MusicKit and its queue | Catalog/media/manifest/history contracts where used |
+| Server UPnP | Server logical queue/session, renderer transport | Revision/generation-guarded commands and normalized renderer observation |
+| Direct iOS OpenHome | OpenHome renderer/proxy Playlist | Optional DLNA media source, not owner/controller of that queue |
+| Mills physical playback | Mechanical selection/audio | Display-only metadata, MPD hold/checkpoint and amplifier transition |
+
+Active identification is path-specific: MPD state, fresh PiBuZ ownership,
+UPnP session/generation and the validated Mac observation are not interchangeable
+“active player” flags. `/now-playing` and mobile projections normalize source
+labels/metadata; they do not establish a universal registry of every native player.
+Mac presentation is suppressed during Mills or enabled Alexa configuration, while
+the raw valid snapshot can still hold MPD. See [Mac details](mac-music-audiolaz.md).
+
+Transport routing follows the addressed contract and ownership guards, not just a
+source label. Native TV/iOS remote control and direct OpenHome remain their own
+lanes. Physical priority requests, Mills holds/restoration, Alexa output repair and
+PiBuZ leases are implemented bounded mechanisms, not a single global arbiter.
+[Physical integration details](integrations.md#physical-jukebox-and-operator-integrations)
+explain deferred requests and user-change preservation.
+
+**Planned:** unified device-aware orchestration that resolves source/selection
+against the active destination, including MPD versus Apple Music playlist mapping.
+No complete cross-engine queue migration, universal hardware lock or automatic
+interrupt/restore cycle is claimed. A successful normalization snapshot does not
+prove an engine has released shared ALSA hardware.
+
+See [architecture](architecture.md), [OpenHome/DLNA](openhome-dlna.md),
+[tvOS](sonuvi-tvos.md) and [capabilities](platform-capabilities.md).
+
 ## Purpose
 
 This page documents how playback truth changes depending on the active playback mode.

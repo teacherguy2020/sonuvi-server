@@ -13,6 +13,14 @@ confidence: medium
 
 # Mills Throne integration
 
+> **Current behavior correction (2026-12-01):** the active implementation uses
+> display-only Mills metadata, an MPD hold/checkpoint and conditional restoration.
+> It does not start a digital MPD surrogate for a physical selection. Earlier
+> surrogate/phase descriptions below are historical, not current instructions.
+> See [current physical integration](integrations.md#mills-physical-audio-detection-and-denon)
+> and [`mills.routes.mjs`](../../src/routes/mills.routes.mjs).
+
+
 ## Purpose and authority
 
 This page documents the integration between the 1939 Mills Throne of Music jukebox and Sonuvi/moOde. The original Mills mechanism remains completely authoritative: software observes the machine and makes the modern display/playback system follow what the mechanism physically does.
@@ -151,11 +159,11 @@ For the current commissioning test, the Shelly thresholds are temporarily
 the Pico. These are not production values; hysteresis, lighting state, and
 multi-record behavior must be measured over complete cycles.
 
-The Shelly can webhook the Pico at `http://10.0.0.7/integrations/mills/stack-moving` and reset it at `/integrations/mills/idle`. The Pico treats repeated active webhooks idempotently. Shelly events should remain observations; they must not contain Harmony, MPD, or Mills-selection logic.
+The Shelly can webhook the Pico at `http://<controller-host>/integrations/mills/stack-moving` and reset it at `/integrations/mills/idle`. The Pico treats repeated active webhooks idempotently. Shelly events should remain observations; they must not contain Harmony, MPD, or Mills-selection logic.
 
 ## Pico software and OTA
 
-The Pico is currently at `10.0.0.7`. The project contains a local OTA endpoint at `POST /ota`, authenticated with the ignored `OTA_TOKEN` in `secrets.py`.
+The Pico is currently at `<controller-host>`. The project contains a local OTA endpoint at `POST /ota`, authenticated with the ignored `OTA_TOKEN` in `secrets.py`.
 
 From the Mills project directory, deploy the current `micropicoMills/main.py` with:
 

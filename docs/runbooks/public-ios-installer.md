@@ -1,6 +1,21 @@
 # Public iOS-guided server installation
 
-## Current — 2026-11-15
+## Publication status — 2026-12-01
+
+GitHub now publishes [the December 1 first-install package](https://github.com/teacherguy2020/sonuvi-server/releases/tag/server-installer-2026.12.01-no-deadline-db47bc6a),
+whose release notes identify source `04128096907cd562d38eff2d99cda43412bed42c`
+and signed no-deadline policy. This documentation audit read the publication,
+not the downloaded payload, and does not re-attest its signature or installation.
+
+**Pin drift:** the repository's `scripts/verify-public-installer.mjs` still
+verifies the fixed November 15 package described below. Its success cannot
+validate the December 1 package. Native installed binaries also have their own
+compiled package pins; publication alone cannot update them. Reconcile these
+through a separate authorized release task, not by disabling pin checks.
+No code, pins, package or installation was changed in this documentation update.
+See [deployment and storage](../wiki-source/deployment-storage.md).
+
+## Historical verified package — 2026-11-15
 
 The signed first-install package is available from the public [GitHub prerelease](https://github.com/teacherguy2020/sonuvi-server/releases/tag/server-installer-2026.11.15-no-deadline-2f5fe4d1). The updated iOS production installer retrieves it over normal public HTTPS, without GitHub credentials or access to the maintainer's LAN. Older LAN-bound app binaries must be updated; this is not an App Store or TestFlight release.
 

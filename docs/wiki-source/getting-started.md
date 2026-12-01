@@ -10,10 +10,17 @@ confidence: high
 
 # Getting Started
 
-This describes the current Sonuvi installation boundary. Sonuvi is a
-moOde-focused enhancement platform: it runs a web UI and API on an app host and
-uses MPD, moOde, SSH, and HTTP integrations to provide richer playback,
-metadata, queue, display, and controller experiences.
+> For the current ecosystem and implementation boundaries, see
+> [architecture](architecture.md), [capabilities](platform-capabilities.md) and
+> [deployment/storage](deployment-storage.md). Dated operational examples below
+> are not evidence that an old installer or deployment target remains current.
+
+
+Sonuvi Server provides shared catalog, metadata/artwork, authorized media delivery,
+playback integrations, and web controllers/displays. The common Home configuration
+uses a separate moOde/MPD player; native Apple playback and network-renderer paths
+have their own requirements and authorities. This page introduces the moOde topology;
+see [capabilities](platform-capabilities.md) for the broader ecosystem.
 
 ## Recommended topology
 
@@ -35,11 +42,14 @@ immutable releases under `/opt/sonuvi`, and writable state under `/var/lib/sonuv
 PM2 and the legacy installer are not the current production startup mechanism.
 The old installer and file-push helper fail without making changes.
 
-Main includes the accepted runtime and release builder/verifiers. Obtain an
-approved artifact and deployment procedure; the remaining host activation and
-fresh-install gaps are listed in the [source baseline](../runbooks/sonuvi-source-baseline.md).
-Do not treat a main checkout or unit templates as a complete installation bundle. Historical validation
-notes remain in [install-and-validation.md](install-and-validation.md).
+For a new supported Debian 13 ARM64 host, the native iOS Guided Setup first-install
+preview is documented in [public installation](../runbooks/public-ios-installer.md).
+It requires a compatible app with matching fixed package pins and existing SSH/sudo
+access. Public download verification does not establish clean-install/reboot acceptance.
+For existing installations, use their reviewed update/recovery procedure rather than
+extracting a first-install archive over live state. A main checkout or unit templates
+are not a complete installation bundle. Historical validation notes remain in
+[install-and-validation.md](install-and-validation.md).
 
 ## Configure the first connection
 

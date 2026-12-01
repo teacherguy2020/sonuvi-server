@@ -11,6 +11,12 @@ confidence: high
 
 # deployment and ops
 
+> For the current ecosystem and implementation boundaries, see
+> [architecture](architecture.md), [capabilities](platform-capabilities.md) and
+> [deployment/storage](deployment-storage.md). Dated operational examples below
+> are not evidence that an old installer or deployment target remains current.
+
+
 ## Purpose
 
 This page explains how changes in `now-playing` actually become live.
