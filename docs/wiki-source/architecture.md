@@ -1,290 +1,105 @@
----
-title: architecture
-page_type: hub
-topics:
-  - runtime
-  - api
-  - controller
-  - integration
-confidence: medium
----
+# Sonuvi Server ecosystem architecture
 
-# architecture
+**Status: implemented unless explicitly marked otherwise. Reviewed 2026-12-01.**
+This describes repository source, not universal deployment or physical-device acceptance.
+See [capabilities and evidence](platform-capabilities.md) for component ownership and revision boundaries.
 
-## Purpose
+## Role within Sonuvi
 
-This page documents the structural shape of the `now-playing` project.
+Sonuvi Server is the ecosystem's current shared local-music catalog provider,
+metadata/artwork service, authorized music-delivery service, playback integration
+and normalization layer, and web controller/display host. It began around moOde
+and MPD; those remain its most developed Home playback path, not its only possible
+source of playback truth. Native Apple apps and external receivers own other players.
 
-A stronger current interpretation is:
-- the project is not a simple UI over MPD
-- it is a moOde-centered enhancement system with an app-host control plane, controller/display surfaces, playback/queue mediation logic, and multiple important integration boundaries
-- many visible behaviors are produced by app-host normalization and translation layers rather than by one raw source alone
+The Server indexes library observations, supplies album/artist/track/search views,
+manages metadata and artwork derivatives, supports ratings/history/scrobbling,
+and builds Queue Wizard and Vibe Radio sessions. It coordinates supported queues,
+physical selection requests, amplifier transitions, and explicit playback handoffs.
+It also provides authentication, pairing, controller/device sessions, diagnostics,
+and administrative setup contracts. It does not implement every decoder or source
+provider represented in a Sonuvi client.
 
-So this page should act as the structural hub for the project, not as a loose conceptual overview.
+## Source, engine, renderer, controller and authority
 
-## Relevant source files
+- **Music source:** catalog and/or media provider: a mounted library, MediaServer,
+  Apple Music, Qobuz, radio, or attached client storage. Browsing a source does not
+  establish that a chosen output can play it.
+- **Playback engine:** executes playback, e.g. MPD, AVFoundation, MusicKit,
+  or the PiBuZ receiver. A metadata service is not an engine.
+- **Renderer:** destination executing network playback or presenting a local engine's
+  output. An OpenHome proxy can own a queue while a downstream DLNA device renders audio.
+- **Controller:** chooses music and sends supported commands; web, iOS, tvOS and
+  physical controls may act as controllers. A controller may also host a local engine.
+- **Playback authority:** the owner of a particular playback session and its queue,
+  current occurrence, timing and transport truth. It is not necessarily the catalog
+  provider, the machine serving audio, or the controller currently in use.
 
-This page is architectural rather than file-by-file, but these source areas are especially relevant when validating the architectural claims below:
-- `moode-nowplaying-api.mjs`
-- `src/routes/`
-- `src/services/`
-- `app.html`
-- `controller.html`
-- `display.html`
-- `visualizer.html`
-- `kiosk.html`
+Library/source choice, control path and output are independent concepts. “From
+anywhere, through anywhere, to anywhere” is the design direction, not a promise
+that all combinations are implemented.
 
-## Why this page matters
+## Component and data paths
 
-Agents tend to make the wrong architectural guess first.
-
-Typical wrong guesses are:
-- treating the project as mostly a static frontend
-- treating MPD as the only meaningful source of truth
-- treating kiosk as just another page instead of a shell mode
-- treating API routes as generic plumbing instead of behavior ownership points
-- treating display bugs as purely visual when they may start in state truth or runtime boundaries
-
-This page exists to keep the high-level structure explicit before drilling into files.
-
-## Architecture at a glance
-
-If you only need the compressed structural model, use this:
-
-- **Central truth hinge**: `/now-playing` and related visible-state endpoints
-- **Primary control plane**: app-host API routes and route-owned behavior
-- **Primary presentation layer**: controller, kiosk, and display-mode surfaces
-- **Primary playback/queue layer**: playback truth, queue control, and queue shaping
-- **Primary integration anchor**: moOde plus MPD, with adjacent YouTube, Alexa, radio, podcast, and Last.fm boundaries
-- **Primary runtime split**: app host versus moOde host
-- **Reality modifier**: local overrides and host-side patch material can materially change live behavior
-
-## Current authority and ownership matrix
-
-The following matrix is the current Server implementation, not the proposed
-native-catalog architecture:
-
-| Concern | Current owner or authority | Boundary to preserve |
-| --- | --- | --- |
-| Home moOde playback | Sonuvi Server mediates MPD/moOde transport and queue state | Bearer-mobile callers use sanitized opaque queue handles; classic web/operator routes have separate legacy contracts |
-| Qobuz Connect | PiBuZ owns the remote receiver/session and queue; Sonuvi exposes a guarded normalized view | Controls require fresh confirmed ownership and read-after-write verification; release is the handoff before Home mutations |
-| UPnP | Sonuvi owns the logical queue/session while the selected renderer owns transport execution | Renderer MPD queues and signed resource URLs are implementation details; explicit takeover and revision/session-generation checks are required |
-| Native iPhone/iPad playback | The current app can play authorized server/local media on the device while using existing Server `MobileTrack` identities and mobile contracts | The device-owned canonical catalog, provider aggregation, and server-independent identity/sync model are approved target architecture, not current implementation |
-| Listening history and Last.fm | Sonuvi Server owns qualification, deduplication, local history, and server-side Last.fm submission | Native clients report progress only; they never submit credentials or invent catalog identity |
-
-Authentication is also split by boundary: browser/admin and legacy integration
-routes commonly use Track Key, while `/v1/mobile/*` uses a scoped bearer
-session. These credentials are not interchangeable.
-
-## Transport and effect boundaries
-
-```text
-Web/admin or native client -> Sonuvi Server
-  -> MPD TCP / mpc network commands: Home queue and transport
-  -> moOde HTTP: normalized state / audioinfo.php and supported operations
-  -> SSH: bounded host administration, file/procfs reads and service actions
-  -> UPnP SOAP: renderer transport under Sonuvi session/queue guards
-  -> PiBuZ adapter: Qobuz receiver/remote-queue observation and guarded control
+```mermaid
+flowchart TD
+  Library[Mounted local or network library] --> Server[Sonuvi Server catalog and media APIs]
+  Server --> Web[Web controllers and displays]
+  Server --> Native[Native iOS and tvOS catalog clients]
+  Server -->|ticketed original or requested MP3| AV[Native AVFoundation playback]
+  Server -->|DLNA HTTP original bytes| Renderer[Network renderer]
+  Native -->|direct OpenHome control| OH[OpenHome renderer or proxy]
+  OH --> Renderer
+  Web -->|Home commands via Server| MPD[moOde and MPD]
+  Server <-->|guarded status and control| Pibuz[Sonuvi PiBuZ Qobuz Connect]
+  Apple[Apple Music service] --> MK[Native MusicKit engine]
+  Mac[Mac Music and external AudioLaz path] -->|private fresh observation| Server
+  Hardware[Physical selection and activity controllers] --> Server
 ```
 
-MPD queries in `src/services/mpd.service.mjs` open a TCP socket; not all moOde
-or MPD traffic traverses SSH. `execFile` preserves an argv boundary locally,
-but cannot prove every embedded remote shell string is sanitized. Inspect
-command owners rather than asserting a universal shell-safety guarantee.
+Edges describe supported roles, not a global router. Apple Music subscription
+audio does not pass through Server's local-file media endpoint.
 
-See [method-level auth](api-service-overview.md#method-level-boundaries-not-one-prefix-wide-policy),
-[authority transitions](playback-authority-by-mode.md#release-and-handoff-are-explicit-transitions),
-[Audio Info](diagnostics-interface.md#audio-info-entry-points-and-presentation),
-and [display persistence versus push](display-enhancement-peppy-player-flow.md#save-vs-push-distinction).
-Installed moOde reader/watchdog and related overrides are real integration
-artifacts; “no core fork” must not be read as “no host modifications.” The
-[operations runbooks](deployment-and-ops.md) retain their recovery provenance.
+## Catalog, identifiers and storage
 
-## The current structural shape
+[`browse-index.mjs`](../../src/lib/browse-index.mjs) and
+[`fresh-install-browse-index.mjs`](../../src/lib/fresh-install-browse-index.mjs)
+provide derived browsing/search state. The current Server catalog is not a
+completed universal recording-identity service. MPD file keys remain internal
+provider locations; bearer APIs expose opaque `MobileTrack` IDs. These `trk_`
+identifiers are keyed HMAC-derived IDs, not raw paths, MusicBrainz IDs or guaranteed
+cross-installation IDs: see [`mobile-auth.mjs`](../../src/lib/mobile-auth.mjs)
+and [`mobile-track-identity.mjs`](../../src/lib/mobile-track-identity.mjs).
+MPD song IDs identify queue occurrences; OpenHome Playlist IDs and native queue
+occurrence UUIDs are separate identity domains. Duplicate tracks can have distinct
+queue occurrences.
 
-A useful current structural summary is:
+Metadata enrichment and cached/resized artwork are Server functions; native
+MusicKit metadata and Apple artwork resolution also exist independently in clients.
+Local availability manifests map canonical Server IDs to relative client files;
+cache presence does not create a new Server track identity. The device-owned
+canonical catalog/provider-merging model is **planned**, not the current Server.
 
-### 1. Central state-truth layer
-The app-host API exposes central visible-truth surfaces such as:
-- `/now-playing`
-- `/next-up`
+## Runtime and responsibility boundaries
 
-These are not trivial pass-through routes.
-They are part of the architecture because they normalize mode-aware playback state into the payload consumed by controller/display surfaces.
+[`moode-nowplaying-api.mjs`](../../moode-nowplaying-api.mjs) composes routes,
+services and normalization. [`src/routes/`](../../src/routes/) owns API behavior;
+[`src/lib/`](../../src/lib/) owns contracts/state helpers; web HTML/JS owns browser
+presentation. `/now-playing` and bearer mobile projections interpret multiple
+sources; they are not raw MPD passthrough. Native remote state has its own authority
+and is not automatically inserted into Home state.
 
-Best companion page:
-- [api-state-truth-endpoints.md](api-state-truth-endpoints.md)
+Server may run separately from the playback hardware. Having an index alone is
+not sufficient for streaming: the Server must resolve and read the media bytes.
+See [deployment and storage](deployment-storage.md).
 
-### 2. App-host control plane
-The app-host API is one of the project’s main architectural surfaces.
-It owns:
-- runtime/config control paths
-- playback/queue mediation routes
-- diagnostics/runtime-admin behavior
-- bridge logic into moOde, MPD, YouTube, Alexa, podcasts, and other integrations
+## Detailed architecture
 
-Best companion pages:
-- [api-service-overview.md](api-service-overview.md)
-- [api-endpoint-catalog.md](api-endpoint-catalog.md)
-
-### 3. Presentation and controller shell layer
-The controller/browser family is a major UI layer, not a thin wrapper.
-It owns:
-- app shell behavior
-- controller shell behavior
-- queue interface behavior
-- kiosk-backed shell behavior in `controller.html`
-- embedded child-page hosting and pane logic
-
-Best companion pages:
-- [desktop-browser-interface.md](desktop-browser-interface.md)
-- [tablet-interface.md](tablet-interface.md)
-- [phone-interface.md](phone-interface.md)
-- [app-shell-anatomy.md](app-shell-anatomy.md)
-- [controller-tablet-anatomy.md](controller-tablet-anatomy.md)
-
-### 4. Display / renderer layer
-The display branch turns app-host truth into room-facing/browser-facing presentation.
-It includes:
-- display modes such as Player / Peppy / Visualizer
-- kiosk as a shell/presentation mode
-- launch/wrapper/helper pages such as `displays.html`
-- embedded visual behavior in controller-hosted contexts
-
-Best companion pages:
-- [display-interface.md](display-interface.md)
-- [display-launch-and-wrapper-surfaces.md](display-launch-and-wrapper-surfaces.md)
-- [visualizer-in-embedded-mode.md](visualizer-in-embedded-mode.md)
-- [kiosk-interface.md](kiosk-interface.md)
-
-### 5. Playback and queue mediation layer
-Queue and playback are not one flat thing.
-The architecture separates:
-- playback truth
-- queue control
-- queue shaping/curation
-
-This is important because the queue surface, Queue Wizard, and playback authority are related but not interchangeable.
-
-Best companion pages:
-- [queue-and-playback-model.md](queue-and-playback-model.md)
-- [playback-authority-by-mode.md](playback-authority-by-mode.md)
-- [controller-queue-interface.md](controller-queue-interface.md)
-- [queue-wizard-internals.md](queue-wizard-internals.md)
-
-### 6. Integration boundary layer
-The project continuously translates between:
-- app-host truth
-- moOde runtime
-- MPD playback state
-- YouTube
-- Alexa
-- radio metadata flows
-- podcasts and Last.fm/scrobbling
-
-This is architectural, not incidental.
-A lot of bugs only make sense at these boundaries.
-
-Best companion page:
-- [integrations.md](integrations.md)
-
-### 7. Runtime / host / environment layer
-The project’s real behavior depends on host/runtime reality.
-Important distinctions include:
-- app host vs moOde host
-- served page behavior vs host-side display effect
-- normal app files vs host override material
-
-Best companion pages:
-- [deployment-and-ops.md](deployment-and-ops.md)
-- [local-environment.md](local-environment.md)
-- [config-network-and-runtime.md](config-network-and-runtime.md)
-
-## Architectural boundaries that matter
-
-## API vs UI
-The API is not just backend plumbing.
-It is a behavior ownership layer.
-Many UI surfaces are thin or moderate clients over meaningful app-host route logic.
-
-## State truth vs presentation
-A visible display/controller bug may start in:
-- `/now-playing`
-- `/next-up`
-- mode-specific authority logic
-not only in the page that renders the output.
-
-## Shell mode vs content surface
-This distinction matters especially in kiosk and embedded flows.
-Examples:
-- shell owner vs content owner
-- queue pane shell vs queue content UI
-- controller shell vs embedded child page
-
-## Renderer vs shell mode
-Player/Peppy/Visualizer are renderer/display modes.
-Kiosk is a presentation/shell mode.
-That split should remain architectural truth.
-
-## What this architecture is now confident about
-
-The current repo and wiki support these stronger claims:
-- `/now-playing` is one of the central truth hinges of the system
-- the app-host API is a main architectural layer, not just plumbing
-- controller surfaces own significant shell and interaction behavior
-- the display branch is downstream of state truth, not independent from it
-- kiosk is controller-backed shell behavior, not just a separate page family
-- queue/playback/queue-shaping are distinct architectural layers
-- integration boundaries are core to understanding system behavior
-
-## Best next pages by architectural question
-
-### “Where does visible truth come from?”
-Use:
-- [api-state-truth-endpoints.md](api-state-truth-endpoints.md)
-- [playback-authority-by-mode.md](playback-authority-by-mode.md)
-
-### “Where does controller/display behavior actually live?”
-Use:
-- [display-interface.md](display-interface.md)
-- [app-shell-anatomy.md](app-shell-anatomy.md)
-- [controller-kiosk-mode.md](controller-kiosk-mode.md)
-
-### “Where is queue/playback behavior split?”
-Use:
-- [queue-and-playback-model.md](queue-and-playback-model.md)
-- [controller-queue-interface.md](controller-queue-interface.md)
-- [queue-wizard-internals.md](queue-wizard-internals.md)
-
-### “Which external/runtime boundary matters here?”
-Use:
-- [integrations.md](integrations.md)
-- [deployment-and-ops.md](deployment-and-ops.md)
-- [local-environment.md](local-environment.md)
-
-
-## Relationship to other pages
-
-This page should stay linked with:
-- [system-overview.md](system-overview.md)
-- [api-service-overview.md](api-service-overview.md)
-- [api-state-truth-endpoints.md](api-state-truth-endpoints.md)
-- [display-interface.md](display-interface.md)
-- [integrations.md](integrations.md)
-- [source-map.md](source-map.md)
-- [queue-and-playback-model.md](queue-and-playback-model.md)
-
-## Current status
-
-At the moment, this page should be read as the structural hub for the project.
-
-It is no longer just a conceptual layer diagram.
-The current wiki already supports stronger architectural claims about:
-- state truth
-- control-plane ownership
-- controller/display shell behavior
-- queue/playback separation
-- integration boundaries
-- runtime/host reality.
-
-*Last reviewed: 2026-10-28 America/Chicago*
+- [Playback authority and orchestration](playback-authority-by-mode.md)
+- [Integration ownership](integrations.md)
+- [OpenHome, UPnP and DLNA](openhome-dlna.md)
+- [Mac Music and AudioLaz](mac-music-audiolaz.md)
+- [Sonuvi tvOS](sonuvi-tvos.md)
+- [Audio quality and conversion policy](audio-quality-transcoding.md)
+- [Queue model](queue-and-playback-model.md), [Queue Wizard](queue-wizard-internals.md)
+- [API overview](api-service-overview.md), [route ownership](route-ownership-map.md)

@@ -301,3 +301,13 @@ A useful current split is:
 <!-- openclaw:wiki:index:end -->
 
 *Last reviewed: 2026-09-22 America/Chicago*
+
+## Current ecosystem reference
+
+- [Architecture](architecture.md)
+- [Capability matrix and evidence](platform-capabilities.md)
+- [OpenHome and DLNA](openhome-dlna.md)
+- [Mac Music and AudioLaz](mac-music-audiolaz.md)
+- [Sonuvi tvOS](sonuvi-tvos.md)
+- [Audio quality and transcoding](audio-quality-transcoding.md)
+- [Deployment and storage](deployment-storage.md)

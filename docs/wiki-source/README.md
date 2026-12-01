@@ -11,9 +11,10 @@ confidence: high
 
 # Sonuvi documentation
 
-This is the canonical editable documentation source for the `now-playing`
-project. Sonuvi is a moOde-centered enhancement platform for playback state,
-metadata, queue control, displays, controllers, integrations, and operations.
+This is the canonical editable documentation source for Sonuvi Server
+(`teacherguy2020/sonuvi-server`). Historical `now-playing` filenames remain
+compatibility names, not a separate current repository. Server provides shared
+catalog/media services, playback integrations, controllers, displays and operations.
 
 ## Start by audience
 
@@ -111,3 +112,13 @@ source comparison and secondary-guide disposition.
 - [Open questions](open-questions.md)
 
 *Last reviewed: 2026-09-30 America/Chicago*
+
+## Current ecosystem reference
+
+- [Architecture](architecture.md)
+- [Capability matrix and evidence](platform-capabilities.md)
+- [OpenHome and DLNA](openhome-dlna.md)
+- [Mac Music and AudioLaz](mac-music-audiolaz.md)
+- [Sonuvi tvOS](sonuvi-tvos.md)
+- [Audio quality and transcoding](audio-quality-transcoding.md)
+- [Deployment and storage](deployment-storage.md)

@@ -4,11 +4,13 @@
 
 *Sonuvi chooses the music. You choose the renderer.*
 
-[![DeepWiki overview]([https://img.shields.io/badge/DeepWiki-Overview-4B32C3)](https://deepwiki.com/teacherguy2020/now-playing/1-overview)](https://deepwiki.com/badge-maker?url=https%3A%2F%2Fdeepwiki.com%2Fteacherguy2020%2Fsonuvi-server)
+[![DeepWiki Overview](https://img.shields.io/badge/DeepWiki-Overview-4B32C3)](https://deepwiki.com/teacherguy2020/sonuvi-server)
 
-Sonuvi is a music platform that began as an enhancement layer for [moOde audio](https://moodeaudio.org/) and MPD. It combines richer playback controls, library tools, metadata, intelligent queues, displays, and integrations with web and native Apple-device experiences.
+Sonuvi Server is the shared catalog, metadata/artwork, music-delivery and playback-integration service within the Sonuvi ecosystem. It also hosts web controllers and displays, Queue Wizard/Vibe Radio, audio diagnostics, pairing/device management and physical jukebox integrations.
 
-moOde remains a core, dependable playback engine for Sonuvi. The wider goal is to make the listening experience less dependent on any one music library, controller, or output device.
+It began as an enhancement layer for [moOde audio](https://moodeaudio.org/) and MPD. moOde remains a core playback engine, but PiBuZ, native Apple players and network renderers have their own playback and queue authorities. Server does not implement every native or external feature shown by Sonuvi clients.
+
+**Start with the [architecture](./docs/wiki-source/architecture.md) and [platform capability matrix](./docs/wiki-source/platform-capabilities.md).** Implemented, partial, experimental and planned capabilities are explicitly distinguished; source support is not a claim that every deployment has passed physical acceptance.
 
 ![Sonuvi iOS app](./docs/images/readme-sonuvi-ios.png)
 <sub>Sonuvi for iOS</sub>
@@ -52,7 +54,9 @@ Sonuvi separates **music selection** from **playback destination** wherever the 
 | **moOde / MPD** | Plays the local and network music library; Sonuvi adds controls, displays, and integrations. |
 | **Qobuz Connect / PiBuZ** | Plays Qobuz streams on the receiver while Sonuvi observes and controls the active session. |
 | **Listen on Device** | Plays supported audio sources directly on a compatible device. |
-| **UPnP / OpenHome** | Network-renderer discovery and playback capabilities under active development; support varies by renderer and source. |
+| **UPnP / OpenHome** | Server UPnP session/control and DLNA media delivery; iOS direct OpenHome control of renderer/proxy-owned queues. Device interoperability varies. |
+| **Mac Music / AudioLaz** | External Mac-to-ALSA audio path; Server observes fresh state/artwork and holds MPD, but exposes no Mac transport controls. |
+| **Sonuvi tvOS / Apple Music** | Native Apple TV playback and queue ownership; Server supplies local catalog/media, not Apple subscription audio. |
 
 **Sonuvi chooses the music. You choose the renderer.** This is the product direction, not a claim that every source-to-renderer combination already works.
 
@@ -72,29 +76,19 @@ The saved-queue workflow has been tested end to end on the development receiver,
 
 ## Architecture
 
-The recommended moOde setup runs Sonuvi Server on a separate LAN host:
+Source/library, playback engine, renderer, controller and playback authority are separate roles. The catalog provider need not own the playing queue; the controller need not relay audio. Server normalizes supported remote state and mediates bounded handoffs, not a completed universal source-to-output router.
 
-```text
-Web / PWA / display clients             Native iPhone / iPad
-              |                                  |
-              +-------------+--------------------+
-                            |
-                  Sonuvi UI :8101
-                  Sonuvi API :3101
-                            |
-              +-------------+-------------+
-              |                           |
-         moOde / MPD                Enhanced PiBuZ
-     music playback, UPnP       Qobuz Connect playback
-```
-
-The Sonuvi API host handles state normalization, web routes, metadata, queue tools, integrations, and UI delivery. **MPD/moOde remains the authority for MPD playback**; Qobuz Connect and device-local players have their own playback state and control boundaries.
-
-The native iOS app also supports selected device-local workflows without an active Sonuvi Server. Supported sources and playback destinations vary by configuration.
+- [Ecosystem architecture and identity](./docs/wiki-source/architecture.md)
+- [Playback authority and orchestration](./docs/wiki-source/playback-authority-by-mode.md)
+- [OpenHome, BubbleUPnP and DLNA](./docs/wiki-source/openhome-dlna.md)
+- [Mac Music and AudioLaz signal/control paths](./docs/wiki-source/mac-music-audiolaz.md)
+- [Native Apple TV and Server media delivery](./docs/wiki-source/sonuvi-tvos.md)
+- [Audio quality, evidence and transcoding](./docs/wiki-source/audio-quality-transcoding.md)
+- [Deployment, storage and security](./docs/wiki-source/deployment-storage.md)
 
 ## Public guided installer preview
 
-Signed Linux ARM64 installation packages are available in [GitHub Releases](https://github.com/teacherguy2020/sonuvi-server/releases/tag/server-installer-2026.11.15-d43214c4).
+Signed Linux ARM64 installation packages are available in [GitHub Releases](https://github.com/teacherguy2020/sonuvi-server/releases).
 The updated Sonuvi iOS guided installer downloads them directly from GitHub;
 no maintainer LAN access or GitHub login is required. A compatible iOS development
 build and a clean supported Debian 13 ARM64 SSH host are required. The app is
@@ -150,7 +144,8 @@ Active development and investigation include:
 - Independent Qobuz favorites, playlists, and catalog browsing, subject to Qobuz API authorization.
 - Unified music identities with multiple provider-specific source locations.
 - Mixed-source shelves and playlists, with source-aware playback resolution.
-- Broader UPnP/OpenHome renderer support.
+- Broader renderer interoperability beyond the implemented Server UPnP and iOS direct OpenHome paths.
+- Unified active-device orchestration and physical-selection routing to corresponding Apple Music playlists.
 - Device-local and cloud-synchronized personal music metadata.
 - Expanded native iOS and CarPlay experiences.
 

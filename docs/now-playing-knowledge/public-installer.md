@@ -1,10 +1,8 @@
 # Public installer distribution
 
 The signed first-install Server package is published as a GitHub prerelease,
-with a fixed public URL for the native installer to consume after its
-Apple/Codex-owned pins are updated. It no longer needs the maintainer LAN
-download endpoint. This publication does not make a native release or prove a
-native installation; existing installed LAN-bound clients need an app update.
+with a fixed public URL used by Sonuvi iOS development build 517. Older
+installed clients retain their original package pins until updated.
 The existing-server upgrade v2 package is separate and remains LAN-bound.
 
 The current immutable first-install package is
@@ -14,10 +12,9 @@ from Server runtime source `04128096907cd562d38eff2d99cda43412bed42c`. Both
 its v1 envelope and the separate v2 upgrade envelope explicitly sign
 `expiresAt: null`: no installation deadline or monthly renewal.
 
-The published Server package is distinct from remaining native pin work. No
-clean-VM install, reboot, or physical rollout is recorded for this publication,
-and this documentation/verifier-pin update does not require another Server
-runtime package.
+Build 517 verified both acquisition paths and was installed on an iPhone and
+iPad. Clean-host installation, reboot and an actual existing-Server upgrade
+still await acceptance. The verifier refresh uses the published runtime package.
 
 Canonical instructions, package pins, and validation boundaries:
 [Public iOS-guided installation](../runbooks/public-ios-installer.md).

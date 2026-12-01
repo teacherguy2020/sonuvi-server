@@ -2,12 +2,12 @@
 
 ## Current — 2026-12-01
 
-The signed first-install Server package is available from the public [GitHub prerelease](https://github.com/teacherguy2020/sonuvi-server/releases/tag/server-installer-2026.12.01-no-deadline-db47bc6a). It is retrievable over normal public HTTPS without GitHub credentials or access to the maintainer's LAN. This publication does **not** itself update the native installer: the corresponding native pins remain pending with the Apple/Codex owner, so no native install or App Store/TestFlight release is claimed here.
+The signed first-install Server package is available from the public [GitHub prerelease](https://github.com/teacherguy2020/sonuvi-server/releases/tag/server-installer-2026.12.01-no-deadline-db47bc6a). It is retrievable over normal public HTTPS without GitHub credentials or access to the maintainer's LAN. The Server verifier and Sonuvi iOS 0.1.1 development build 517 both pin this release. Earlier installed apps retain their compiled pins. See [deployment and storage](../wiki-source/deployment-storage.md).
 
 ### Installation
 
 1. Prepare a clean supported Debian 13 ARM64 machine with SSH, administrator/sudo access, and internet connectivity. The phone/tablet must be able to reach that machine. The package does not create the operating system.
-2. Use a Sonuvi iOS build after the Apple/Codex owner has updated its fixed public-package pins. Open guided server setup, enter the host and SSH login, and verify its SSH host key.
+2. Use Sonuvi iOS build 517 or another build verified to carry these package pins. Open guided server setup, enter the host and SSH login, and verify its SSH host key.
 3. Start installation. The app downloads the fixed signed package, verifies its signer, signed non-expiring policy, exact hashes and lengths, and transfers the verified artifacts over pinned SSH. It then guides server ownership, controller pairing and music setup.
 4. Configure the external player and library. Optional Remote Access can be set up later. New installations create their own identities and credentials; maintainer state is not included.
 
@@ -45,7 +45,7 @@ node scripts/verify-public-installer.mjs
 
 This downloads all eight files anonymously, checks the independently pinned signer, signature, explicit no-deadline policy (including future-date checks), exact checksums and byte counts, and compiled package identities, then removes only its temporary downloads. It never connects to a Sonuvi installation target. The **Public installer downloads** GitHub Actions workflow runs the same proof on an external Ubuntu runner.
 
-The Apple repository has an opt-in production-path network test (`SONUVI_PUBLIC_INSTALLER_NETWORK_TEST=1`) and deterministic URL/redirect/factory regressions. Download verification is not a complete clean-machine installation. A clean VM installation, reboot, and physical rollout have not been performed for this publication. Exact-package clean-target installation, reboot and optional companion acceptance remain tracked in [server #9](https://github.com/teacherguy2020/sonuvi-server/issues/9) and [iOS #9](https://github.com/teacherguy2020/sonuvi-ios/issues/9).
+The Apple repository has an opt-in production-path network test (`SONUVI_PUBLIC_INSTALLER_NETWORK_TEST=1`) and deterministic URL/redirect/factory regressions. Build 517 verified both native acquisition paths and was installed on an iPhone and iPad. End-to-end clean-host installation, reboot and an actual upgrade on an existing Server still await acceptance. Exact-package clean-target installation, reboot and optional companion acceptance remain tracked in [server #9](https://github.com/teacherguy2020/sonuvi-server/issues/9) and [iOS #9](https://github.com/teacherguy2020/sonuvi-ios/issues/9).
 
 ## Non-expiring release policy — 2026-12-01
 
@@ -56,4 +56,4 @@ original expiry. Missing or malformed policy fields and unsigned edits fail
 closed. Signature, signer pin, package/manifest/bootstrap hashes, byte counts,
 SSH host verification and ownership checks remain mandatory. Pairing/login
 expiry is unrelated and unchanged. Old installed apps require an app update.
-The separate existing-install v2 LAN distribution is not republished here.
+The existing-install v2 LAN distribution uses its own signed envelope and bootstrap kit.
