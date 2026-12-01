@@ -36,8 +36,7 @@ not end-to-end clean-machine acceptance.
 The current signed package is identified by the release publication and verifier
 pins. Do not choose an older package merely because an old runbook says “current.”
 [Public releases](https://github.com/teacherguy2020/sonuvi-server/releases) identify published artifacts. The checked-in
-[`verify-public-installer.mjs`](../../scripts/verify-public-installer.mjs) is still
-pinned to the November 15 package, not the latest publication; Apple's compiled installer pins must agree. A runtime
+[`verify-public-installer.mjs`](../../scripts/verify-public-installer.mjs) and Sonuvi iOS build 517 both pin the December 1 first-install package. A runtime
 update does not automatically update the public first-install package.
 Signed `expiresAt: null` means no installation deadline; hashes, signature,
 independent signer pin, lengths, SSH trust and ownership checks remain mandatory.
