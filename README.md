@@ -4,7 +4,7 @@
 
 *Sonuvi chooses the music. You choose the renderer.*
 
-[![DeepWiki overview]([https://img.shields.io/badge/DeepWiki-Overview-4B32C3)](https://deepwiki.com/teacherguy2020/now-playing/1-overview)](https://deepwiki.com/badge-maker?url=https%3A%2F%2Fdeepwiki.com%2Fteacherguy2020%2Fsonuvi-server)
+[![DeepWiki Overview](https://img.shields.io/badge/DeepWiki-Overview-4B32C3)](https://deepwiki.com/teacherguy2020/sonuvi-server)
 
 Sonuvi is a music platform that began as an enhancement layer for [moOde audio](https://moodeaudio.org/) and MPD. It combines richer playback controls, library tools, metadata, intelligent queues, displays, and integrations with web and native Apple-device experiences.
 
