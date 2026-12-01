@@ -307,6 +307,7 @@ test('Alexa mobile queue resolves opaque IDs, updates the server queue, and rout
           forceRandomOff: false,
           fastStart: true,
           play: true,
+          playbackIntent: 'alexa',
         },
       },
     },

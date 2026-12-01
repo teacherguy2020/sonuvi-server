@@ -15,7 +15,7 @@ function safePlaylistName(name = '') {
 }
 
 export function registerConfigQueueWizardApplyRoute(app, deps) {
-  const { requireTrackKey, mpdQueryRaw, releaseAlexaForHomePlayback } = deps;
+  const { requireTrackKey, mpdQueryRaw, releaseAlexaForHomePlayback, isTrustedAlexaIntent } = deps;
 
   app.post('/config/queue-wizard/add-to-playlist', async (req, res) => {
     try {
@@ -64,6 +64,12 @@ export function registerConfigQueueWizardApplyRoute(app, deps) {
         req.body?.play === false
         || String(req.body?.play || '').trim().toLowerCase() === 'false'
       );
+      // Only the in-process mobile bridge may preserve Alexa authority while
+      // it stages MPD for a subsequent Alexa start. A body field alone is not
+      // trusted, so external callers cannot bypass Home handoff.
+      const alexaTargeted = req.body?.playbackIntent === 'alexa'
+        && typeof isTrustedAlexaIntent === 'function'
+        && isTrustedAlexaIntent(req) === true;
       const generateCollage = Boolean(req.body?.generateCollage);
       const previewCoverBase64 = String(req.body?.previewCoverBase64 || '').trim();
       const previewCoverMimeType = String(req.body?.previewCoverMimeType || 'image/jpeg').trim().toLowerCase();
@@ -98,8 +104,10 @@ export function registerConfigQueueWizardApplyRoute(app, deps) {
       const addedFiles = [];
 
       if (!saveOnly) {
+        // An append with play=true also starts audible Home playback. Queue-only
+        // requests explicitly use play=false and leave Alexa untouched.
+        if (shouldPlay && !alexaTargeted && typeof releaseAlexaForHomePlayback === 'function') await releaseAlexaForHomePlayback();
         if (mode === 'replace') {
-          if (shouldPlay && typeof releaseAlexaForHomePlayback === 'function') await releaseAlexaForHomePlayback();
           if (keepNowPlaying) {
             await execFileP('mpc', ['-h', mpdHost, 'crop']);
             didCrop = true;
@@ -174,8 +182,8 @@ export function registerConfigQueueWizardApplyRoute(app, deps) {
         }
       } catch {}
 
-      // Only auto-play when we replaced the queue and did NOT crop (crop keeps playing).
-      if (!saveOnly && shouldPlay && mode === 'replace' && !didCrop && added > 0 && !playStarted) {
+      // Auto-play only when this request asks for it and did NOT crop (crop keeps playing).
+      if (!saveOnly && shouldPlay && !didCrop && added > 0 && !playStarted) {
         try {
           await execFileP('mpc', ['-h', mpdHost, 'play']);
           playStarted = true;

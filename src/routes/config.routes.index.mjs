@@ -48,6 +48,7 @@ export function registerAllConfigRoutes(app, deps) {
     requireTrackKey: deps.requireTrackKey,
     mpdQueryRaw: deps.mpdQueryRaw,
     releaseAlexaForHomePlayback: deps.releaseAlexaForHomePlayback,
+    isTrustedAlexaIntent: deps.isTrustedAlexaIntent,
   });
 
   const queueWizardVibe = registerConfigQueueWizardVibeRoutes(app, {

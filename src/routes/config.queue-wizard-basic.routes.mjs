@@ -610,8 +610,9 @@ export function registerConfigQueueWizardBasicRoutes(app, deps) {
         if (parsed && Array.isArray(parsed.entries) && parsed.entries.length) manifest = parsed;
       } catch {}
 
+      // Playlist append+play is audible Home playback too; play=false remains queue-only.
+      if (play && typeof releaseAlexaForHomePlayback === 'function') await releaseAlexaForHomePlayback();
       if (mode === 'replace') {
-        if (play && typeof releaseAlexaForHomePlayback === 'function') await releaseAlexaForHomePlayback();
         await execFileP('mpc', ['-h', mpdHost, 'clear']);
       }
 

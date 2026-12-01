@@ -705,6 +705,9 @@ export function registerMobileRoutes(app, deps = {}) {
   const mpdQueryRaw = typeof deps.mpdQueryRaw === 'function'
     ? deps.mpdQueryRaw
     : null;
+  const releaseAlexaForHomePlayback = typeof deps.releaseAlexaForHomePlayback === 'function'
+    ? deps.releaseAlexaForHomePlayback
+    : null;
   const getRatingForFile = typeof deps.getRatingForFile === 'function'
     ? deps.getRatingForFile
     : null;
@@ -3165,8 +3168,9 @@ export function registerMobileRoutes(app, deps = {}) {
     };
   };
 
-  const playMpdFileAtFront = async (file) => {
+  const playMpdFileAtFront = async (file, { alexaTargeted = false } = {}) => {
     if (!mpdQueryRaw) return { ok: false, status: 503, error: 'mobile queue is not configured' };
+    if (!alexaTargeted && releaseAlexaForHomePlayback) await releaseAlexaForHomePlayback();
     const addResult = await mpdQueryRaw(`addid ${mpdEscapeValue(file)}`);
     const songId = parseMpdId(addResult);
     if (!Number.isSafeInteger(songId) || songId < 0) {
@@ -3224,7 +3228,7 @@ export function registerMobileRoutes(app, deps = {}) {
       .map((safeEpisode) => safeEpisode && payload.rawEpisodes.find((episode) => text(episode?.id) === safeEpisode.id))
       .find((rawEpisode) => Boolean(rawEpisode?.mpdPath));
     if (!newest) return errorResponse(res, 404, 'no downloaded podcast episodes available');
-    const result = await playMpdFileAtFront(text(newest.mpdPath));
+    const result = await playMpdFileAtFront(text(newest.mpdPath), { alexaTargeted: req?.body?.alexa === true });
     if (!result.ok) return errorResponse(res, result.status, result.error);
     if (req?.body?.alexa === true) {
       const outcome = await runAlexaAction('start');
@@ -3540,7 +3544,7 @@ export function registerMobileRoutes(app, deps = {}) {
     const stationId = text(req?.body?.stationId);
     const file = await resolveRadioFile(req, stationId);
     if (!file) return errorResponse(res, 404, 'radio station not found');
-    const result = await playMpdFileAtFront(file);
+    const result = await playMpdFileAtFront(file, { alexaTargeted: req?.body?.alexa === true });
     if (!result.ok) return errorResponse(res, result.status, result.error);
     if (req?.body?.alexa === true) {
       const outcome = await runAlexaAction('start');
@@ -3717,6 +3721,7 @@ export function registerMobileRoutes(app, deps = {}) {
         forceRandomOff: Boolean(req?.body?.forceRandomOff),
         fastStart: req?.body?.fastStart !== false,
         play: req?.body?.play !== false,
+        playbackIntent: 'alexa',
       },
     });
     if (!applyResult?.ok) {
@@ -4113,6 +4118,7 @@ export function registerMobileRoutes(app, deps = {}) {
     if (!Number.isSafeInteger(item.serverSongId) || item.serverSongId < 0) {
       return errorResponse(res, 409, 'queue item cannot be played');
     }
+    if (releaseAlexaForHomePlayback) await releaseAlexaForHomePlayback();
     const result = await mpdQueryRaw(`playid ${item.serverSongId}`);
     if (!result || mpdHasACK(result)) return errorResponse(res, 502, 'MPD rejected the queue item');
     return queueResponse(res, 'play', await loadMobileQueue(req));

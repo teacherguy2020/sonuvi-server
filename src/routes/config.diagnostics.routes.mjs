@@ -1210,10 +1210,10 @@ export function registerConfigDiagnosticsRoutes(app, deps) {
       }
 
       if (action === 'playpos') {
-        if (typeof releaseAlexaForHomePlayback === 'function') await releaseAlexaForHomePlayback();
         const posRaw = Number(req.body?.position);
         const pos = Number.isFinite(posRaw) ? Math.max(1, Math.floor(posRaw)) : 0;
         if (!pos) return res.status(400).json({ ok: false, error: 'position is required for playpos' });
+        if (typeof releaseAlexaForHomePlayback === 'function') await releaseAlexaForHomePlayback();
         await execFileP('mpc', ['-h', mpdHost, 'play', String(pos)]);
         const { stdout: afterStatus } = await execFileP('mpc', ['-h', mpdHost, 'status']);
         const randomOn = /random:\s*on/i.test(String(afterStatus || ''));
@@ -1384,6 +1384,7 @@ export function registerConfigDiagnosticsRoutes(app, deps) {
         const file = String(req.body?.file || '').trim();
         if (!file) return res.status(400).json({ ok: false, error: 'file is required for playfile' });
 
+        if (typeof releaseAlexaForHomePlayback === 'function') await releaseAlexaForHomePlayback();
         const { stdout: beforeStatus } = await execFileP('mpc', ['-h', mpdHost, 'status']);
         const beforeMatch = String(beforeStatus || '').match(/#(\d+)\/(\d+)/);
         const curPos = beforeMatch ? Number(beforeMatch[1] || 0) : 0;
@@ -1438,6 +1439,7 @@ export function registerConfigDiagnosticsRoutes(app, deps) {
         if (!file) return res.status(404).json({ ok: false, error: 'No local track match found', track, artist });
 
         if (action === 'playtracksearch') {
+          if (typeof releaseAlexaForHomePlayback === 'function') await releaseAlexaForHomePlayback();
           await execFileP('mpc', ['-h', mpdHost, 'clear']);
           await execFileP('mpc', ['-h', mpdHost, 'add', file]);
           await execFileP('mpc', ['-h', mpdHost, 'play', '1']);
@@ -1456,6 +1458,7 @@ export function registerConfigDiagnosticsRoutes(app, deps) {
         if (!album) return res.status(400).json({ ok: false, error: 'album is required for addalbum' });
         if (!['append', 'crop', 'replace'].includes(mode)) return res.status(400).json({ ok: false, error: 'mode must be append|crop|replace' });
 
+        if (mode === 'replace' && typeof releaseAlexaForHomePlayback === 'function') await releaseAlexaForHomePlayback();
         if (mode === 'replace') await execFileP('mpc', ['-h', mpdHost, 'clear']);
         if (mode === 'crop') await execFileP('mpc', ['-h', mpdHost, 'crop']);
 
@@ -1493,6 +1496,7 @@ export function registerConfigDiagnosticsRoutes(app, deps) {
         if (!artist) return res.status(400).json({ ok: false, error: 'artist is required for addartistshuffle' });
         if (!['append', 'crop', 'replace'].includes(mode)) return res.status(400).json({ ok: false, error: 'mode must be append|crop|replace' });
 
+        if (mode === 'replace' && typeof releaseAlexaForHomePlayback === 'function') await releaseAlexaForHomePlayback();
         if (mode === 'replace') await execFileP('mpc', ['-h', mpdHost, 'clear']);
         if (mode === 'crop') await execFileP('mpc', ['-h', mpdHost, 'crop']);
 
@@ -1581,7 +1585,12 @@ export function registerConfigDiagnosticsRoutes(app, deps) {
       if (!cmd) return res.status(400).json({ ok: false, error: 'Invalid action' });
       // Only an explicit Home play/resume crosses Echo authority. Pause remains
       // Alexa-resumable and non-play transport actions never release Echo.
-      if (action === 'play' && typeof releaseAlexaForHomePlayback === 'function') {
+      let toggleResumes = false;
+      if (action === 'toggle') {
+        const { stdout } = await executeMpc(['-h', mpdHost, 'status']);
+        toggleResumes = !/\[playing\]/i.test(String(stdout || ''));
+      }
+      if ((action === 'play' || toggleResumes) && typeof releaseAlexaForHomePlayback === 'function') {
         await releaseAlexaForHomePlayback();
       }
 

@@ -61,6 +61,7 @@ test('diagnostics playback sends moOde toggle_play_pause and rejects hidden comm
     setAlexaModeState: async () => null,
     getYoutubeNowPlayingHint: () => null,
     getYoutubeQueueHint: () => null,
+    runMpc: async () => ({ stdout: '[paused]\n' }),
   });
 
   const originalFetch = globalThis.fetch;

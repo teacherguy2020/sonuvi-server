@@ -133,3 +133,14 @@ test('a collage preview network failure cannot prevent the independent playlist 
   await vm.runInContext(html.slice(start,end)+'\nsaveToPlaylistOnly()',context);
   assert.equal(saves,1);assert.match(elements.meta.textContent,/Saved playlist: New.*Cover not installed/);
 });
+
+
+test('Home queue autoplay fails closed before MPD mutation while trusted Alexa intent is the only bypass',async()=>{
+  const a=app(); let releases=0;
+  registerConfigQueueWizardApplyRoute(a,{mpdQueryRaw:fixture().query,requireTrackKey:()=>true,releaseAlexaForHomePlayback:async()=>{releases++;throw new Error('stop unavailable');},isTrustedAlexaIntent:req=>req.headers['x-sonuvi-internal-alexa-intent']==='private'});
+  const route=a.routes.get('POST /config/queue-wizard/apply');
+  const denied=response();await route({...request({mode:'append',tracks:['one.flac'],play:true}),headers:{'x-track-key':'test-key'}},denied);
+  assert.equal(denied.statusCode,500);assert.equal(releases,1);assert.match(denied.body.error,/stop unavailable/);
+  const trusted=response();await route({...request({mode:'append',tracks:['one.flac'],play:true,playbackIntent:'alexa'}),headers:{'x-track-key':'test-key','x-sonuvi-internal-alexa-intent':'private'}},trusted);
+  assert.equal(trusted.statusCode,200);assert.equal(releases,1);
+});

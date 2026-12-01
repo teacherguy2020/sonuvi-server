@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { registerRemoteAccessRoute, createRemoteNativeListener, REMOTE_PROXY_PORT } from './src/lib/sonuvi-remote-access.mjs';
 import { registerDeferredPlaybackRoutes } from './src/routes/deferred-playback.routes.mjs';
+import { createAlexaHomeHandoff, createAlexaLocalOutputSynchronizer } from './src/lib/alexa-home-handoff.mjs';
 /**
  * moode-nowplaying-api.mjs -- moOde Now-Playing API (Pi4)
  *
@@ -3119,33 +3120,14 @@ let alexaWasPlaying = {
 // Homebridge/Matter Alexa Mode is independent from the Alexa AudioPlayer
 // lifecycle. A track can finish while Alexa Mode remains enabled.
 let alexaModeActive = false;
-let alexaModeOutputSync = Promise.resolve();
+const alexaLocalOutputSynchronizer = createAlexaLocalOutputSynchronizer({ mpdQueryRaw, mpdHasACK, parseMpdOutputs, log });
 // If a state transition cleared Alexa mode but the ALSA readback failed, the
 // next explicit Home request must retry the output repair. Do not use a
 // now-playing timestamp for this: Echo may have been paused for hours.
 let alexaLocalOutputNeedsEnable = false;
-let alexaHomeReleaseInFlight = null;
-
-async function setAlexaModeLocalOutput(modeActive) {
-  const enabled = !modeActive;
-  const command = enabled ? 'enableoutput 0' : 'disableoutput 0';
-  const raw = await mpdQueryRaw(command);
-  if (mpdHasACK(raw)) throw new Error(`MPD rejected Alexa Mode local output change: ${command}`);
-
-  const outputs = parseMpdOutputs(await mpdQueryRaw('outputs'));
-  const local = outputs.find((x) => x.id === 0) || null;
-  if (!local) throw new Error('Local ALSA output not found after Alexa Mode change');
-  if (local.enabled !== enabled) throw new Error(`Local ALSA output did not become ${enabled ? 'enabled' : 'muted'}`);
-
-  log.info('[alexa] local ALSA output synchronized', { modeActive: !!modeActive, enabled: local.enabled });
-  return local;
-}
 
 function queueAlexaModeLocalOutputSync(modeActive) {
-  alexaModeOutputSync = alexaModeOutputSync
-    .catch(() => {})
-    .then(() => setAlexaModeLocalOutput(modeActive));
-  return alexaModeOutputSync;
+  return alexaLocalOutputSynchronizer.synchronize(modeActive);
 }
 
 async function clearAlexaWasPlayingState() {
@@ -3268,42 +3250,34 @@ async function getAlexaStopWebhookUrlForHomeHandoff() {
 
 // Sole Server-side transition from Echo authority to Home/moOde authority.
 // Immediate Home play paths share it; queue-only and Alexa-targeted operations do not.
-async function releaseAlexaForHomePlayback() {
-  if (!alexaModeActive && !alexaLocalOutputNeedsEnable) return { released: false };
-  if (alexaHomeReleaseInFlight) return alexaHomeReleaseInFlight;
-
-  alexaHomeReleaseInFlight = (async () => {
-    if (alexaModeActive) {
-      const url = await getAlexaStopWebhookUrlForHomeHandoff();
-      if (!url) throw new Error('Alexa stop webhook URL is not configured; Home playback was not started');
-      let parsed;
-      try { parsed = new URL(url); } catch { throw new Error('Alexa stop webhook URL is invalid; Home playback was not started'); }
-      if (!['http:', 'https:'].includes(parsed.protocol)) {
-        throw new Error('Alexa stop webhook URL must be http(s); Home playback was not started');
-      }
-      let response;
-      try {
-        response = await fetch(parsed.toString(), {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ source: 'sonuvi-home-handoff', action: 'stop-alexa', ts: Date.now() }),
-        });
-      } catch (error) {
-        throw new Error(`Alexa stop webhook failed; Home playback was not started: ${error?.message || String(error)}`);
-      }
-      if (!response.ok) throw new Error(`Alexa stop webhook returned HTTP ${response.status}; Home playback was not started`);
-    }
-    // This enables output 0 and verifies its MPD readback. A failure remains retryable.
-    await clearAlexaWasPlayingState();
-    return { released: true };
-  })();
-
-  try {
-    return await alexaHomeReleaseInFlight;
-  } finally {
-    alexaHomeReleaseInFlight = null;
+async function stopAlexaForHomeHandoff() {
+  const url = await getAlexaStopWebhookUrlForHomeHandoff();
+  if (!url) throw new Error('Alexa stop webhook URL is not configured; Home playback was not started');
+  let parsed;
+  try { parsed = new URL(url); } catch { throw new Error('Alexa stop webhook URL is invalid; Home playback was not started'); }
+  if (!['http:', 'https:'].includes(parsed.protocol)) {
+    throw new Error('Alexa stop webhook URL must be http(s); Home playback was not started');
   }
+  let response;
+  try {
+    response = await fetch(parsed.toString(), {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ source: 'sonuvi-home-handoff', action: 'stop-alexa', ts: Date.now() }),
+    });
+  } catch {
+    // Fetch errors may include the configured URL or credentials. Never relay them.
+    throw new Error('Alexa stop webhook failed; Home playback was not started');
+  }
+  if (!response.ok) throw new Error(`Alexa stop webhook returned HTTP ${response.status}; Home playback was not started`);
 }
+
+const alexaHomeHandoff = createAlexaHomeHandoff({
+  isAlexaModeActive: () => alexaModeActive,
+  needsLocalOutputEnable: () => alexaLocalOutputNeedsEnable,
+  stopAlexa: stopAlexaForHomeHandoff,
+  clearAlexaWasPlayingState,
+});
+async function releaseAlexaForHomePlayback() { return alexaHomeHandoff.release(); }
 
 app.get('/alexa/was-playing', async (req, res) => {
   try {
@@ -9370,6 +9344,8 @@ stopRuntimeForShutdown = () => Promise.all([dlnaRuntime.stop(), hardwareCompatib
 const startDlnaRuntime = () => dlnaRuntime.start();
 
 
+const INTERNAL_ALEXA_PLAYBACK_INTENT = crypto.randomBytes(32).toString('base64url');
+
 registerMobileRoutes(app, {
   localTrust: pairingLocalTrust,
   sessionRegistry: deviceSessions,
@@ -9426,6 +9402,7 @@ registerMobileRoutes(app, {
     const headers = {
       ...(TRACK_KEY ? { 'x-track-key': String(TRACK_KEY) } : {}),
       ...(options?.body !== undefined ? { 'content-type': 'application/json' } : {}),
+      ...(options?.body?.playbackIntent === 'alexa' ? { 'x-sonuvi-internal-alexa-intent': INTERNAL_ALEXA_PLAYBACK_INTENT } : {}),
     };
     const url = `http://127.0.0.1:${Number(PORT || 3101)}${routePath}`;
     const response = await fetch(url, {
@@ -9462,6 +9439,7 @@ registerMobileRoutes(app, {
     return rows.filter((row) => !isPodcastPlaylist(row.name, row.files));
   },
   mpdQueryRaw,
+  releaseAlexaForHomePlayback,
   getRatingForFile,
   getFavoriteForFile: async (file) => isFavoriteInPlaylist(file),
   ratingsEnabled: async () => {
@@ -9895,6 +9873,7 @@ const configRouteHandles = registerAllConfigRoutes(app, {
   clearAlexaWasPlayingState,
   setAlexaModeState,
   releaseAlexaForHomePlayback,
+  isTrustedAlexaIntent: (req) => String(req?.headers?.['x-sonuvi-internal-alexa-intent'] || '') === INTERNAL_ALEXA_PLAYBACK_INTENT,
   getYoutubeNowPlayingHint: () => youtubeNowPlayingHint,
   getYoutubeQueueHint,
   getSourceAudio: sourceAudioProbe.get,
