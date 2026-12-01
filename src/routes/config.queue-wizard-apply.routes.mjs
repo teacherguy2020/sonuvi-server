@@ -15,7 +15,7 @@ function safePlaylistName(name = '') {
 }
 
 export function registerConfigQueueWizardApplyRoute(app, deps) {
-  const { requireTrackKey, mpdQueryRaw } = deps;
+  const { requireTrackKey, mpdQueryRaw, releaseAlexaForHomePlayback } = deps;
 
   app.post('/config/queue-wizard/add-to-playlist', async (req, res) => {
     try {
@@ -99,6 +99,7 @@ export function registerConfigQueueWizardApplyRoute(app, deps) {
 
       if (!saveOnly) {
         if (mode === 'replace') {
+          if (shouldPlay && typeof releaseAlexaForHomePlayback === 'function') await releaseAlexaForHomePlayback();
           if (keepNowPlaying) {
             await execFileP('mpc', ['-h', mpdHost, 'crop']);
             didCrop = true;

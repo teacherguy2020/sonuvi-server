@@ -439,7 +439,7 @@ async function saveMoodeRadioLogo({ stationName, faviconUrl }) {
 }
 
 export function registerConfigQueueWizardBasicRoutes(app, deps) {
-  const { requireTrackKey, readRadioCatalog = readMoodeRadioCatalog, getBrowseIndex = defaultGetBrowseIndex } = deps;
+  const { requireTrackKey, readRadioCatalog = readMoodeRadioCatalog, getBrowseIndex = defaultGetBrowseIndex, releaseAlexaForHomePlayback } = deps;
   const radioFeatures = deps.radioFeatures || createRadioFeatureService({ readRadioCatalog });
   const catalogUnavailable = res => res.status(503).json({ ok: false, code: 'RADIO_CATALOG_UNAVAILABLE', error: 'Radio catalog unavailable. Check the moOde connection and retry.' });
 
@@ -611,6 +611,7 @@ export function registerConfigQueueWizardBasicRoutes(app, deps) {
       } catch {}
 
       if (mode === 'replace') {
+        if (play && typeof releaseAlexaForHomePlayback === 'function') await releaseAlexaForHomePlayback();
         await execFileP('mpc', ['-h', mpdHost, 'clear']);
       }
 
@@ -860,6 +861,7 @@ export function registerConfigQueueWizardBasicRoutes(app, deps) {
       const url = toHttpsUrl(req.body?.url || req.body?.file || '');
       if (!url) return res.status(400).json({ ok: false, error: 'valid url is required' });
       const mpdHost = String(MPD_HOST || 'moode.local');
+      if (typeof releaseAlexaForHomePlayback === 'function') await releaseAlexaForHomePlayback();
       await execFileP('mpc', ['-h', mpdHost, 'clear']);
       await execFileP('mpc', ['-h', mpdHost, 'add', url]);
       await execFileP('mpc', ['-h', mpdHost, 'play']);

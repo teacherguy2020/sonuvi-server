@@ -134,6 +134,20 @@ Alexa action endpoints. Homebridge turns the corresponding Matter trigger
 switch on briefly; Alexa routines respond to those switches and control Alexa
 playback.
 
+### Explicit Home playback handoff (2026-12-01)
+
+An explicit request to play or resume on **Home moOde** releases an active
+Echo session before Home playback begins. The Server calls the configured
+Alexa Stop webhook, clears authoritative Alexa Mode, enables local ALSA output
+0, and verifies the MPD output readback. A webhook or output failure prevents
+Home playback and reports an actionable error; concurrent requests share one
+release. This remains true after a long Alexa pause or a controller change.
+
+This handoff is deliberately narrow. Alexa Pause remains resumable on the
+Echo. Browsing, Now Playing, output selection, reconnecting, append-only
+queue actions, and Alexa-targeted shared-queue operations do not release
+Alexa.
+
 ### Alexa transport controls from the controllers
 
 When Alexa Mode is active, the controller transport buttons route through the

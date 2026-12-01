@@ -95,6 +95,7 @@ export function registerConfigQueueWizardVibeRoutes(app, deps) {
     parseMpdKeyVals,
     parseMpdFirstBlock,
     log,
+    releaseAlexaForHomePlayback,
   } = deps;
   const previewExecFile = deps.execFile || execFileP;
   const previewFs = deps.fs || fs;
@@ -295,6 +296,7 @@ export function registerConfigQueueWizardVibeRoutes(app, deps) {
     job.logs.push(`[apply] cropping current queue and adding ${tracks.length} planned track(s)`);
     appendVibeJobLog(job, 'apply-start', { requested: tracks.length, playNow, keepPlaying }).catch(() => {});
 
+    if (playNow && typeof releaseAlexaForHomePlayback === 'function') await releaseAlexaForHomePlayback();
     await execFileP('mpc', ['-h', mpdHost, '-p', '6600', 'crop']);
     try { await execFileP('mpc', ['-h', mpdHost, '-p', '6600', 'random', 'off']); } catch (_) {}
 

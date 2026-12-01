@@ -92,11 +92,27 @@ ownership inactive before it starts competing MPD playback.
 | Current owner → intended target | Required behavior | Confirmation / conflict handling |
 | --- | --- | --- |
 | Home MPD → Home MPD | Use the applicable web or bearer Home contract | Read returned state; a UI optimistic hold is not command confirmation |
+| Echo-targeted Alexa → Home moOde | Only an explicit Home play/resume or immediate Home replacement action releases Alexa | Server posts the configured Alexa stop webhook, clears authoritative Alexa mode, enables ALSA output 0, and verifies MPD output readback before queue mutation or MPD play. A failed webhook/output leaves Home playback unstarted; overlapping requests share one release. |
 | Qobuz Connect → Home MPD | Explicit `POST /v1/mobile/qobuz-connect/release` before a Home action | Wait for confirmed release; receiver recovery/readiness is a separate result. Do not treat connected/available as fresh active ownership |
 | Qobuz Connect → Qobuz control | Use fresh Connect snapshot and applicable current-track/queue-fingerprint guards | Read-after-write verification; refresh on conflict instead of replaying stale queue intent |
 | MPD/other renderer owner → Sonuvi UPnP | Read preflight, then use the explicit confirmed takeover contract when permitted | Validate queue revision/session generation; Qobuz ownership is not silently taken over |
 | Sonuvi UPnP → Home MPD | End the owned UPnP session through its contract before Home mutation | Refresh authoritative state; Home control reports `409 HOME_PLAYBACK_OWNERSHIP_CONFLICT` with source `upnp-sonuvi` while owned |
 | Home → This iPhone/iPad | Select native-device playback and its device queue | Server media authorization/metadata/history do not transfer device playback authority to MPD |
+
+### Alexa → Home moOde (2026-12-01)
+
+Alexa pause is intentionally **not** a release: Echo Resume remains available.
+Browsing, opening Now Playing, selecting an output, reconnecting, append-only
+queue changes, and Alexa-targeted shared-queue helpers also retain Alexa
+authority. The Server uses its persistent Alexa Mode state rather than
+now-playing freshness, so a Home controller can release an Echo that was
+paused for a long time or was put into Alexa Mode by another controller.
+
+The release path is fail-closed and serialized: it invokes the configured
+`stopalexa`-equivalent webhook once, clears Alexa state, enables the local
+ALSA output, and confirms MPD output readback before Home playback or a
+replace-and-play queue mutation proceeds. If output synchronization fails
+after state clearing, the next explicit Home request retries output repair.
 
 For Qobuz-owned Home conflicts the same `409` code has source
 `qobuz-connect`. A failed observation is not evidence of release. UPnP startup

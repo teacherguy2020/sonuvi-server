@@ -15,6 +15,7 @@ export function registerQueueRoutes(app, deps) {
     log,
     execFileP,
     MPD_HOST,
+    releaseAlexaForHomePlayback,
     onQueueItemRemoved,
   } = deps;
 
@@ -287,6 +288,7 @@ export function registerQueueRoutes(app, deps) {
       const startPlayback = req?.body?.startPlayback === true;
       const maxTracks = Math.max(1, Math.min(5000, Number(req?.body?.maxTracks || 300)));
 
+      if (startPlayback && typeof releaseAlexaForHomePlayback === 'function') await releaseAlexaForHomePlayback();
       if (clearFirst) await mpdCmdOk('clear');
 
       const seen = new Set();

@@ -3120,6 +3120,11 @@ let alexaWasPlaying = {
 // lifecycle. A track can finish while Alexa Mode remains enabled.
 let alexaModeActive = false;
 let alexaModeOutputSync = Promise.resolve();
+// If a state transition cleared Alexa mode but the ALSA readback failed, the
+// next explicit Home request must retry the output repair. Do not use a
+// now-playing timestamp for this: Echo may have been paused for hours.
+let alexaLocalOutputNeedsEnable = false;
+let alexaHomeReleaseInFlight = null;
 
 async function setAlexaModeLocalOutput(modeActive) {
   const enabled = !modeActive;
@@ -3160,7 +3165,13 @@ async function clearAlexaWasPlayingState() {
     queuedNextToken: '',
     queuedNextForToken: '',
   };
-  await outputSync;
+  try {
+    await outputSync;
+    alexaLocalOutputNeedsEnable = false;
+  } catch (error) {
+    alexaLocalOutputNeedsEnable = true;
+    throw error;
+  }
   return alexaWasPlaying;
 }
 
@@ -3194,12 +3205,19 @@ async function setAlexaModeState(active) {
       queuedNextToken: '',
       queuedNextForToken: '',
     };
-    await outputSync;
+    try {
+      await outputSync;
+      alexaLocalOutputNeedsEnable = false;
+    } catch (error) {
+      alexaLocalOutputNeedsEnable = true;
+      throw error;
+    }
     return alexaWasPlaying;
   }
 
   if (alexaWasPlaying.modeActive && alexaWasPlaying.playbackMode === 'alexa') {
     await outputSync;
+    alexaLocalOutputNeedsEnable = false;
     return alexaWasPlaying;
   }
 
@@ -3230,7 +3248,61 @@ async function setAlexaModeState(active) {
     queuedNextForToken: '',
   };
   await outputSync;
+  alexaLocalOutputNeedsEnable = false;
   return alexaWasPlaying;
+}
+
+async function getAlexaStopWebhookUrlForHomeHandoff() {
+  const protectedValue = String(process.env.ALEXA_STOP_WEBHOOK_URL || '').trim();
+  if (protectedValue) return protectedValue;
+  // Immutable releases accept protected webhook configuration only from the
+  // environment, matching the existing diagnostics stopalexa path.
+  if (RUNTIME_STATE_PATHS.sharedStateEnabled) return '';
+  try {
+    const cfg = readEffectiveRuntimeConfig(RUNTIME_CONFIG_PATH);
+    return String(cfg?.alexa?.stopWebhookUrl || '').trim();
+  } catch {
+    return '';
+  }
+}
+
+// Sole Server-side transition from Echo authority to Home/moOde authority.
+// Immediate Home play paths share it; queue-only and Alexa-targeted operations do not.
+async function releaseAlexaForHomePlayback() {
+  if (!alexaModeActive && !alexaLocalOutputNeedsEnable) return { released: false };
+  if (alexaHomeReleaseInFlight) return alexaHomeReleaseInFlight;
+
+  alexaHomeReleaseInFlight = (async () => {
+    if (alexaModeActive) {
+      const url = await getAlexaStopWebhookUrlForHomeHandoff();
+      if (!url) throw new Error('Alexa stop webhook URL is not configured; Home playback was not started');
+      let parsed;
+      try { parsed = new URL(url); } catch { throw new Error('Alexa stop webhook URL is invalid; Home playback was not started'); }
+      if (!['http:', 'https:'].includes(parsed.protocol)) {
+        throw new Error('Alexa stop webhook URL must be http(s); Home playback was not started');
+      }
+      let response;
+      try {
+        response = await fetch(parsed.toString(), {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ source: 'sonuvi-home-handoff', action: 'stop-alexa', ts: Date.now() }),
+        });
+      } catch (error) {
+        throw new Error(`Alexa stop webhook failed; Home playback was not started: ${error?.message || String(error)}`);
+      }
+      if (!response.ok) throw new Error(`Alexa stop webhook returned HTTP ${response.status}; Home playback was not started`);
+    }
+    // This enables output 0 and verifies its MPD readback. A failure remains retryable.
+    await clearAlexaWasPlayingState();
+    return { released: true };
+  })();
+
+  try {
+    return await alexaHomeReleaseInFlight;
+  } finally {
+    alexaHomeReleaseInFlight = null;
+  }
 }
 
 app.get('/alexa/was-playing', async (req, res) => {
@@ -9549,6 +9621,7 @@ registerQueueRoutes(app, {
   log,
   execFileP,
   MPD_HOST,
+  releaseAlexaForHomePlayback,
   onQueueItemRemoved: ({ songid }) => ({ removed: removeJukeboxEntry(songid) }),
 });
 
@@ -9821,6 +9894,7 @@ const configRouteHandles = registerAllConfigRoutes(app, {
   getAlexaWasPlaying: () => alexaWasPlaying,
   clearAlexaWasPlayingState,
   setAlexaModeState,
+  releaseAlexaForHomePlayback,
   getYoutubeNowPlayingHint: () => youtubeNowPlayingHint,
   getYoutubeQueueHint,
   getSourceAudio: sourceAudioProbe.get,

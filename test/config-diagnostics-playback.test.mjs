@@ -261,3 +261,86 @@ test('diagnostics adapter denies a protected Alexa write in rehearsal before fet
     globalThis.fetch = originalFetch;
   }
 });
+
+test('Home play waits for the shared Alexa release before sending moOde playback', async () => {
+  const app = createApp();
+  const events = [];
+  let releaseCalls = 0;
+  let resolveRelease;
+  let inFlight = null;
+  const releaseAlexaForHomePlayback = () => {
+    if (inFlight) return inFlight;
+    releaseCalls += 1;
+    events.push('stop-webhook');
+    inFlight = new Promise((resolve) => { resolveRelease = () => { events.push('output-enabled-readback'); resolve({ released: true }); }; });
+    return inFlight;
+  };
+  registerConfigDiagnosticsRoutes(app, {
+    requireTrackKey: () => true,
+    getRatingForFile: async () => null,
+    setRatingForFile: async () => {},
+    getAlexaWasPlaying: () => null,
+    clearAlexaWasPlayingState: async () => {},
+    setAlexaModeState: async () => null,
+    releaseAlexaForHomePlayback,
+    getYoutubeNowPlayingHint: () => null,
+    getYoutubeQueueHint: () => null,
+  });
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    events.push(`moode:${String(url).includes('cmd=play') ? 'play' : 'other'}`);
+    return new Response('ok', { status: 200 });
+  };
+  try {
+    const route = app.routes.get('POST /config/diagnostics/playback');
+    const first = createResponse();
+    const second = createResponse();
+    const one = route({ headers: {}, body: { action: 'play' }, query: {} }, first);
+    const two = route({ headers: {}, body: { action: 'play' }, query: {} }, second);
+    await Promise.resolve();
+    assert.deepEqual(events, ['stop-webhook']);
+    assert.equal(releaseCalls, 1);
+    resolveRelease();
+    await Promise.all([one, two]);
+    assert.deepEqual(events, ['stop-webhook', 'output-enabled-readback', 'moode:play', 'moode:play']);
+    assert.equal(first.statusCode, 200);
+    assert.equal(second.statusCode, 200);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('Home play stays local when Alexa mode is off and fails closed when release fails', async () => {
+  const make = (releaseAlexaForHomePlayback) => {
+    const app = createApp();
+    registerConfigDiagnosticsRoutes(app, {
+      requireTrackKey: () => true,
+      getRatingForFile: async () => null,
+      setRatingForFile: async () => {},
+      getAlexaWasPlaying: () => null,
+      clearAlexaWasPlayingState: async () => {},
+      setAlexaModeState: async () => null,
+      releaseAlexaForHomePlayback,
+      getYoutubeNowPlayingHint: () => null,
+      getYoutubeQueueHint: () => null,
+    });
+    return app.routes.get('POST /config/diagnostics/playback');
+  };
+  const originalFetch = globalThis.fetch;
+  let moodeCalls = 0;
+  globalThis.fetch = async () => { moodeCalls += 1; return new Response('ok', { status: 200 }); };
+  try {
+    const off = createResponse();
+    await make(async () => ({ released: false }))({ headers: {}, body: { action: 'play' }, query: {} }, off);
+    assert.equal(off.statusCode, 200);
+    assert.equal(moodeCalls, 1);
+
+    const failed = createResponse();
+    await make(async () => { throw new Error('Alexa stop webhook returned HTTP 503; Home playback was not started'); })({ headers: {}, body: { action: 'play' }, query: {} }, failed);
+    assert.equal(failed.statusCode, 500);
+    assert.match(failed.body.error, /Alexa stop webhook returned HTTP 503/);
+    assert.equal(moodeCalls, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

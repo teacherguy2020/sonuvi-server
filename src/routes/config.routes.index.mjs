@@ -32,6 +32,7 @@ export function registerAllConfigRoutes(app, deps) {
     getBrowseIndex: deps.getBrowseIndex,
     radioFeatures: deps.radioFeatures,
     requireTrackKey: deps.requireTrackKey,
+    releaseAlexaForHomePlayback: deps.releaseAlexaForHomePlayback,
   });
 
   registerConfigQueueWizardPreviewRoute(app, {
@@ -46,6 +47,7 @@ export function registerAllConfigRoutes(app, deps) {
   registerConfigQueueWizardApplyRoute(app, {
     requireTrackKey: deps.requireTrackKey,
     mpdQueryRaw: deps.mpdQueryRaw,
+    releaseAlexaForHomePlayback: deps.releaseAlexaForHomePlayback,
   });
 
   const queueWizardVibe = registerConfigQueueWizardVibeRoutes(app, {
@@ -56,6 +58,7 @@ export function registerAllConfigRoutes(app, deps) {
     parseMpdKeyVals: deps.parseMpdKeyVals,
     parseMpdFirstBlock: deps.parseMpdFirstBlock,
     log: deps.log,
+    releaseAlexaForHomePlayback: deps.releaseAlexaForHomePlayback,
   });
 
   registerConfigDiagnosticsRoutes(app, {
@@ -65,6 +68,7 @@ export function registerAllConfigRoutes(app, deps) {
     getAlexaWasPlaying: deps.getAlexaWasPlaying,
     clearAlexaWasPlayingState: deps.clearAlexaWasPlayingState,
     setAlexaModeState: deps.setAlexaModeState,
+    releaseAlexaForHomePlayback: deps.releaseAlexaForHomePlayback,
     getYoutubeNowPlayingHint: deps.getYoutubeNowPlayingHint,
     getYoutubeQueueHint: deps.getYoutubeQueueHint,
     getSourceAudio: deps.getSourceAudio,

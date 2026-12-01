@@ -278,6 +278,7 @@ export function registerConfigDiagnosticsRoutes(app, deps) {
     getAlexaWasPlaying,
     clearAlexaWasPlayingState,
     setAlexaModeState,
+    releaseAlexaForHomePlayback,
     getYoutubeNowPlayingHint,
     getYoutubeQueueHint,
     getSourceAudio,
@@ -1209,6 +1210,7 @@ export function registerConfigDiagnosticsRoutes(app, deps) {
       }
 
       if (action === 'playpos') {
+        if (typeof releaseAlexaForHomePlayback === 'function') await releaseAlexaForHomePlayback();
         const posRaw = Number(req.body?.position);
         const pos = Number.isFinite(posRaw) ? Math.max(1, Math.floor(posRaw)) : 0;
         if (!pos) return res.status(400).json({ ok: false, error: 'position is required for playpos' });
@@ -1577,6 +1579,11 @@ export function registerConfigDiagnosticsRoutes(app, deps) {
 
       const cmd = map[action];
       if (!cmd) return res.status(400).json({ ok: false, error: 'Invalid action' });
+      // Only an explicit Home play/resume crosses Echo authority. Pause remains
+      // Alexa-resumable and non-play transport actions never release Echo.
+      if (action === 'play' && typeof releaseAlexaForHomePlayback === 'function') {
+        await releaseAlexaForHomePlayback();
+      }
 
       // Fast path for core transport controls: hit moOde command endpoint directly,
       // then fall back to mpc if direct command is unavailable.
