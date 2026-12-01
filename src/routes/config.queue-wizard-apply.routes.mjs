@@ -60,10 +60,15 @@ export function registerConfigQueueWizardApplyRoute(app, deps) {
       const shuffle = Boolean(req.body?.shuffle);
       const forceRandomOff = Boolean(req.body?.forceRandomOff);
       const fastStart = req.body?.fastStart !== false;
-      const shouldPlay = !(
-        req.body?.play === false
-        || String(req.body?.play || '').trim().toLowerCase() === 'false'
-      );
+      const playValue = req.body?.play;
+      const playExplicitlyRequested = playValue === true
+        || String(playValue || '').trim().toLowerCase() === 'true';
+      // Legacy append callers (notably Alexa's Vibe top-up) omit `play` to
+      // stage a track only. Replace retains its long-standing play-by-default
+      // behavior; append starts Home playback only when play is explicit.
+      const shouldPlay = mode === 'append'
+        ? playExplicitlyRequested
+        : !(playValue === false || String(playValue || '').trim().toLowerCase() === 'false');
       // Only the in-process mobile bridge may preserve Alexa authority while
       // it stages MPD for a subsequent Alexa start. A body field alone is not
       // trusted, so external callers cannot bypass Home handoff.

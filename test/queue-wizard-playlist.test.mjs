@@ -144,3 +144,22 @@ test('Home queue autoplay fails closed before MPD mutation while trusted Alexa i
   const trusted=response();await route({...request({mode:'append',tracks:['one.flac'],play:true,playbackIntent:'alexa'}),headers:{'x-track-key':'test-key','x-sonuvi-internal-alexa-intent':'private'}},trusted);
   assert.equal(trusted.statusCode,200);assert.equal(releases,1);
 });
+
+test('append without play remains queue-only while explicit true releases Home playback',async()=>{
+  const a=app(); let releases=0;
+  registerConfigQueueWizardApplyRoute(a,{
+    mpdQueryRaw:fixture().query,
+    requireTrackKey:()=>true,
+    releaseAlexaForHomePlayback:async()=>{releases++;},
+  });
+  const route=a.routes.get('POST /config/queue-wizard/apply');
+  const staged=response();
+  await route({...request({mode:'append',tracks:['USB/Vibe/top-up.flac'],shuffle:false,keepNowPlaying:true})},staged);
+  assert.equal(staged.statusCode,200);
+  assert.equal(staged.body.playStarted,false);
+  assert.equal(releases,0);
+  const explicit=response();
+  await route({...request({mode:'append',tracks:['USB/Vibe/play-now.flac'],play:'true'})},explicit);
+  assert.equal(explicit.statusCode,200);
+  assert.equal(releases,1);
+});

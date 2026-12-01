@@ -2,6 +2,7 @@
 import { registerRemoteAccessRoute, createRemoteNativeListener, REMOTE_PROXY_PORT } from './src/lib/sonuvi-remote-access.mjs';
 import { registerDeferredPlaybackRoutes } from './src/routes/deferred-playback.routes.mjs';
 import { createAlexaHomeHandoff, createAlexaLocalOutputSynchronizer } from './src/lib/alexa-home-handoff.mjs';
+import { stopAlexaWebhookForHomeHandoff } from './src/lib/alexa-stop-webhook.mjs';
 /**
  * moode-nowplaying-api.mjs -- moOde Now-Playing API (Pi4)
  *
@@ -3251,24 +3252,10 @@ async function getAlexaStopWebhookUrlForHomeHandoff() {
 // Sole Server-side transition from Echo authority to Home/moOde authority.
 // Immediate Home play paths share it; queue-only and Alexa-targeted operations do not.
 async function stopAlexaForHomeHandoff() {
-  const url = await getAlexaStopWebhookUrlForHomeHandoff();
-  if (!url) throw new Error('Alexa stop webhook URL is not configured; Home playback was not started');
-  let parsed;
-  try { parsed = new URL(url); } catch { throw new Error('Alexa stop webhook URL is invalid; Home playback was not started'); }
-  if (!['http:', 'https:'].includes(parsed.protocol)) {
-    throw new Error('Alexa stop webhook URL must be http(s); Home playback was not started');
-  }
-  let response;
-  try {
-    response = await fetch(parsed.toString(), {
-      method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ source: 'sonuvi-home-handoff', action: 'stop-alexa', ts: Date.now() }),
-    });
-  } catch {
-    // Fetch errors may include the configured URL or credentials. Never relay them.
-    throw new Error('Alexa stop webhook failed; Home playback was not started');
-  }
-  if (!response.ok) throw new Error(`Alexa stop webhook returned HTTP ${response.status}; Home playback was not started`);
+  return stopAlexaWebhookForHomeHandoff({
+    url: await getAlexaStopWebhookUrlForHomeHandoff(),
+    fetchImpl: fetch,
+  });
 }
 
 const alexaHomeHandoff = createAlexaHomeHandoff({
