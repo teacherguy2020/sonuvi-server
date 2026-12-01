@@ -7,15 +7,16 @@ import path from 'node:path';
 import { verifySignedGateCReleaseMetadata } from '../src/lib/sonuvi-gate-c-release.mjs';
 import { loadGateCLabDistribution } from '../src/lib/sonuvi-gate-c-lab-distribution.mjs';
 
-const releaseId = 'sonuvi-2f5fe4d12b5d6a28145ec7c037b07d5f87b9dfd1df7ae09f67308053bfb2374c';
-const tag = 'server-installer-2026.11.15-no-deadline-2f5fe4d1';
+const releaseId = 'sonuvi-db47bc6a3b0a7ae53527628916e9ab5cfe6eae1b19cc3741f33c425ca260e7ee';
+const tag = 'server-installer-2026.12.01-no-deadline-db47bc6a';
 const base = `https://github.com/teacherguy2020/sonuvi-server/releases/download/${tag}/`;
 const expected = {
-  archive: 'a11707593c4b515bc0832a0483ee8bb31de34444d34092c2a43a61fb277da946',
-  archiveBytes: 54042112,
-  bootstrap: '25f19c773ef12330a7435094bf2514e3e03ee82363b130e0e10cf90cd6ddd9ab',
-  envelope: 'fb27dca9b8289cbd7be952acaee653bf2f3ec728b9d9bc4b8dcf38f524c182e8',
-  manifest: 'de8e58e5b75ecaba65cfd78559391dd951420b7bfd0c326cabe080a7b014158a',
+  archive: '99478404a922ddc6f674b921be9e9c2883f4bfce245ab1328a274cfc03ceb43c',
+  archiveBytes: 54109184,
+  bootstrap: 'dc78044040f8f5ee6d032b5177d04976c9ad54b721fab24d28eb4301afc5be54',
+  bootstrapBytes: 199680,
+  envelope: '18d2a2f8377447322ca797575a7213111484a0126a06b7ea8d6d9cca0ad22b77',
+  manifest: '040d3d9d82ed037541d2c2a37f2fdc1973e5886a3977d58ed9ac2518a24ad97d',
   signer: 'w7kQBpYG5LGnoJvbAdiN1O7pde8QZkdEoJU0sIFjYkg',
 };
 const archive = `${releaseId}-linux-arm64.tar`;
@@ -45,7 +46,8 @@ try {
       break;
     }
     if (response?.status !== 200) throw new Error(`Public asset unavailable: ${name}`);
-    const limit = name === archive ? expected.archiveBytes : 16 * 1024 * 1024;
+    const limit = name === archive ? expected.archiveBytes
+      : name === 'sonuvi-bootstrap-kit-v1.tar' ? expected.bootstrapBytes : 16 * 1024 * 1024;
     const chunks = []; let size = 0;
     for await (const chunk of response.body) {
       size += chunk.length;
@@ -70,6 +72,7 @@ try {
     || verified.assets.get(archive).sha256 !== expected.archive
     || verified.assets.get(archive).bytes !== expected.archiveBytes
     || verified.assets.get('sonuvi-bootstrap-kit-v1.tar').sha256 !== expected.bootstrap
+    || verified.assets.get('sonuvi-bootstrap-kit-v1.tar').bytes !== expected.bootstrapBytes
     || verified.assets.get('release-envelope.json').sha256 !== expected.envelope) throw new Error('Compiled package identity mismatch');
   console.log(JSON.stringify({ verified: true, authenticated: false, tag, releaseId,
     expiresAt: verified.expiresAt, assets: [...verified.assets.values()].map(({ name, bytes, sha256 }) => ({ name, bytes, sha256 })) }, null, 2));

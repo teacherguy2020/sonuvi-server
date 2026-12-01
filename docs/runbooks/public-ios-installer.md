@@ -1,13 +1,13 @@
 # Public iOS-guided server installation
 
-## Current — 2026-11-15
+## Current — 2026-12-01
 
-The signed first-install package is available from the public [GitHub prerelease](https://github.com/teacherguy2020/sonuvi-server/releases/tag/server-installer-2026.11.15-no-deadline-2f5fe4d1). The updated iOS production installer retrieves it over normal public HTTPS, without GitHub credentials or access to the maintainer's LAN. Older LAN-bound app binaries must be updated; this is not an App Store or TestFlight release.
+The signed first-install Server package is available from the public [GitHub prerelease](https://github.com/teacherguy2020/sonuvi-server/releases/tag/server-installer-2026.12.01-no-deadline-db47bc6a). It is retrievable over normal public HTTPS without GitHub credentials or access to the maintainer's LAN. This publication does **not** itself update the native installer: the corresponding native pins remain pending with the Apple/Codex owner, so no native install or App Store/TestFlight release is claimed here.
 
 ### Installation
 
 1. Prepare a clean supported Debian 13 ARM64 machine with SSH, administrator/sudo access, and internet connectivity. The phone/tablet must be able to reach that machine. The package does not create the operating system.
-2. Use a Sonuvi iOS build containing the public GitHub installer transport. Open guided server setup, enter the host and SSH login, and verify its SSH host key.
+2. Use a Sonuvi iOS build after the Apple/Codex owner has updated its fixed public-package pins. Open guided server setup, enter the host and SSH login, and verify its SSH host key.
 3. Start installation. The app downloads the fixed signed package, verifies its signer, signed non-expiring policy, exact hashes and lengths, and transfers the verified artifacts over pinned SSH. It then guides server ownership, controller pairing and music setup.
 4. Configure the external player and library. Optional Remote Access can be set up later. New installations create their own identities and credentials; maintainer state is not included.
 
@@ -15,11 +15,25 @@ This preview is not an AMD64, Docker, standalone terminal, or existing-server up
 
 ### Trust and lifecycle
 
-Release ID: `sonuvi-2f5fe4d12b5d6a28145ec7c037b07d5f87b9dfd1df7ae09f67308053bfb2374c`, source `c86ac078f1d2019d37c91d5bce513fd1328f6867`. The eight assets are newly built/signed for the explicit non-expiring policy; the prior publication is not overwritten. Historical `lab` names and handoff markers are retained provenance, not a requirement to reach a laboratory download server.
+The immutable published first-install package is bound to:
 
-The app accepts only the fixed GitHub release path and HTTPS release-CDN redirects. GitHub transport uses system certificate trust; the independently compiled Ed25519 signer and release/manifest/archive/bootstrap/envelope pins still authenticate the installer. The target's SSH host-key and server pairing protections are unchanged. Existing-upgrade v2 distribution remains separate and LAN-bound; it is not represented as public-ready.
+| Field | Value |
+| --- | --- |
+| Release ID | `sonuvi-db47bc6a3b0a7ae53527628916e9ab5cfe6eae1b19cc3741f33c425ca260e7ee` |
+| Source / current Server runtime | `04128096907cd562d38eff2d99cda43412bed42c` |
+| ARM64 archive | `99478404a922ddc6f674b921be9e9c2883f4bfce245ab1328a274cfc03ceb43c` / `54109184` bytes |
+| Manifest | `040d3d9d82ed037541d2c2a37f2fdc1973e5886a3977d58ed9ac2518a24ad97d` |
+| v1 bootstrap | `dc78044040f8f5ee6d032b5177d04976c9ad54b721fab24d28eb4301afc5be54` / `199680` bytes |
+| v1 envelope | `18d2a2f8377447322ca797575a7213111484a0126a06b7ea8d6d9cca0ad22b77` |
+| Ed25519 signer | `w7kQBpYG5LGnoJvbAdiN1O7pde8QZkdEoJU0sIFjYkg` |
 
-**The current public installer has no expiration deadline.** Its signed metadata uses `expiresAt: null`; monthly renewal is not required. The original `server-installer-2026.11.15-d43214c4` publication is historical, immutable, and retains its December 15 expiry. Older app binaries must be updated to use the new package.
+The app accepts only the fixed GitHub release path and HTTPS release-CDN redirects. GitHub transport uses system certificate trust; the independently compiled Ed25519 signer and release/manifest/archive/bootstrap/envelope pins still authenticate the installer. The target's SSH host-key and server pairing protections are unchanged. Historical `lab` names and handoff markers are retained provenance, not a requirement to reach a laboratory download server.
+
+**The current public installer has no expiration deadline.** Its signed metadata uses `expiresAt: null`; monthly renewal is not required. This is a new immutable publication, not an overwrite of older releases.
+
+Existing-server upgrade remains a separate v2 LAN distribution. It uses the same Server release ID, archive, and manifest above, but its v2 bootstrap is `697f1e3509f1c6814ff6ad7847ea9a34547a2df694070cde10a15f7234022042` (`293376` bytes; inventory `28`), with envelope `9cf97854f0da6722333b437bb0c03ac7d59dac00d66464867707e4bc0ff433f2`. Its fixed activation capsule remains `53b3411ec29e300dc30c0a2e207705c594e6721052a29f7d1eeef5478265455d` (`89776` bytes). Both the v1 and v2 envelopes are signed with `expiresAt: null`. The v2 endpoint remains `https://M4-Mac-mini.local:9443/v1/gate-c/releases/sonuvi-db47bc6a3b0a7ae53527628916e9ab5cfe6eae1b19cc3741f33c425ca260e7ee/`; its TLS identity and trust controls are unchanged. It is not public-ready and is not a first-install substitute.
+
+This documentation/verifier-pin update does not build or require another Server runtime package; the Server runtime remains `04128096907cd562d38eff2d99cda43412bed42c`.
 
 ### Verification
 
@@ -29,11 +43,11 @@ From this repository with Node 20 or newer:
 node scripts/verify-public-installer.mjs
 ```
 
-This downloads all eight files anonymously, checks the independently pinned signer, signature, explicit no-deadline policy (including future-date checks), checksums, and compiled package identities, then removes only its temporary downloads. It never connects to a Sonuvi installation target. The **Public installer downloads** GitHub Actions workflow runs the same proof on an external Ubuntu runner.
+This downloads all eight files anonymously, checks the independently pinned signer, signature, explicit no-deadline policy (including future-date checks), exact checksums and byte counts, and compiled package identities, then removes only its temporary downloads. It never connects to a Sonuvi installation target. The **Public installer downloads** GitHub Actions workflow runs the same proof on an external Ubuntu runner.
 
-The Apple repository has an opt-in production-path network test (`SONUVI_PUBLIC_INSTALLER_NETWORK_TEST=1`) and deterministic URL/redirect/factory regressions. Download verification is not a complete clean-machine installation. Exact-package clean-target installation, reboot and optional companion acceptance remain tracked in [server #9](https://github.com/teacherguy2020/sonuvi-server/issues/9) and [iOS #9](https://github.com/teacherguy2020/sonuvi-ios/issues/9).
+The Apple repository has an opt-in production-path network test (`SONUVI_PUBLIC_INSTALLER_NETWORK_TEST=1`) and deterministic URL/redirect/factory regressions. Download verification is not a complete clean-machine installation. A clean VM installation, reboot, and physical rollout have not been performed for this publication. Exact-package clean-target installation, reboot and optional companion acceptance remain tracked in [server #9](https://github.com/teacherguy2020/sonuvi-server/issues/9) and [iOS #9](https://github.com/teacherguy2020/sonuvi-ios/issues/9).
 
-## Non-expiring release policy — 2026-11-15
+## Non-expiring release policy — 2026-12-01
 
 Brian explicitly requested “no deadline.” New public first-install envelopes use
 `expiresAt: null`, signed as part of the descriptor. This is no deadline, not a
