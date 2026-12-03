@@ -345,3 +345,105 @@ test('Home play stays local when Alexa mode is off and fails closed when release
     globalThis.fetch = originalFetch;
   }
 });
+
+function physicalShuffleFixture({ files, headPosition = -1, random = 'off' }) {
+  const queue = [...files];
+  const commands = [];
+  const app = createApp();
+  const status = () => [
+    headPosition >= 0 ? `fixture track\n[paused]\n#${headPosition + 1}/${queue.length}` : '',
+    `random: ${random}`,
+    'repeat: off',
+  ].filter(Boolean).join('\n');
+  registerConfigDiagnosticsRoutes(app, {
+    requireTrackKey: () => true,
+    getRatingForFile: async () => null,
+    setRatingForFile: async () => {},
+    getAlexaWasPlaying: () => null,
+    clearAlexaWasPlayingState: async () => {},
+    setAlexaModeState: async () => null,
+    getYoutubeNowPlayingHint: () => null,
+    getYoutubeQueueHint: () => null,
+    runMpc: async (args) => {
+      commands.push([...args]);
+      const command = args[2];
+      if (command === 'status') return { stdout: status() };
+      if (args.includes('playlist')) return { stdout: `${queue.join('\n')}\n` };
+      if (command === 'random') {
+        random = args[3];
+        return { stdout: '' };
+      }
+      if (command === 'move') {
+        // mpc accepts 1-based positions and converts them to MPD's 0-based protocol.
+        const source1 = Number(args[3]);
+        const target1 = Number(args[4]);
+        assert.ok(Number.isInteger(source1) && source1 >= 1, `invalid mpc source ${args[3]}`);
+        assert.ok(Number.isInteger(target1) && target1 >= 1, `invalid mpc target ${args[4]}`);
+        const [moved] = queue.splice(source1 - 1, 1);
+        queue.splice(target1 - 1, 0, moved);
+        return { stdout: '' };
+      }
+      throw new Error(`Unexpected mpc command: ${args.join(' ')}`);
+    },
+  });
+  return { queue, commands, route: app.routes.get('POST /config/diagnostics/playback') };
+}
+
+async function invokePlayback(route, action) {
+  const response = createResponse();
+  await route({ headers: {}, body: { action }, query: {} }, response);
+  return response;
+}
+
+test('physical shuffle uses 1-based mpc moves when stopped with no current track', async () => {
+  const fixture = physicalShuffleFixture({ files: ['A', 'B', 'C'] });
+  const originalRandom = Math.random;
+  Math.random = () => 0;
+  try {
+    const response = await invokePlayback(fixture.route, 'shufflequeue');
+    assert.equal(response.statusCode, 200);
+    assert.deepEqual(fixture.queue, ['B', 'C', 'A']);
+    assert.deepEqual(
+      fixture.commands.filter((args) => args[2] === 'move').map((args) => args.slice(2)),
+      [['move', '2', '1'], ['move', '3', '2']],
+    );
+    assert.equal(response.body.randomOn, false);
+  } finally {
+    Math.random = originalRandom;
+  }
+});
+
+test('physical shuffle preserves the playing prefix, handles duplicates, and undo restores exact order', async () => {
+  const original = ['played', 'current', 'A', 'B', 'A', 'C'];
+  const fixture = physicalShuffleFixture({ files: original, headPosition: 1, random: 'on' });
+  const originalRandom = Math.random;
+  Math.random = () => 0;
+  try {
+    const shuffled = await invokePlayback(fixture.route, 'shuffle');
+    assert.equal(shuffled.statusCode, 200);
+    assert.deepEqual(fixture.queue, ['played', 'current', 'B', 'A', 'C', 'A']);
+    assert.deepEqual(fixture.queue.slice(0, 2), original.slice(0, 2));
+    assert.equal(shuffled.body.shuffledUpcoming, 4);
+    assert.equal(shuffled.body.randomOn, false);
+    assert.deepEqual(fixture.commands.filter((args) => args[2] === 'random').map((args) => args.slice(2)), [['random', 'off']]);
+
+    const undone = await invokePlayback(fixture.route, 'undoshuffle');
+    assert.equal(undone.statusCode, 200);
+    assert.deepEqual(fixture.queue, original);
+    assert.equal(undone.body.undoAvailable, false);
+    assert.deepEqual(
+      fixture.commands.filter((args) => args[2] === 'move').map((args) => args.slice(2)),
+      [['move', '4', '3'], ['move', '6', '5'], ['move', '4', '3'], ['move', '6', '5']],
+    );
+  } finally {
+    Math.random = originalRandom;
+  }
+});
+
+test('physical shuffle rejects an insufficient queue before issuing a move', async () => {
+  const fixture = physicalShuffleFixture({ files: ['only'] });
+  const response = await invokePlayback(fixture.route, 'shuffle');
+  assert.equal(response.statusCode, 400);
+  assert.match(response.body.error, /Not enough queued tracks/);
+  assert.equal(fixture.commands.some((args) => args[2] === 'move'), false);
+});

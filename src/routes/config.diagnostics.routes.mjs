@@ -42,19 +42,20 @@ function parseMpdHeadPosition(statusText = '') {
   return Number.isFinite(n) && n > 0 ? n - 1 : -1;
 }
 
-async function readMpdQueueFiles(mpdHost) {
-  const { stdout } = await execFileP('mpc', ['-h', mpdHost, '-f', '%file%', 'playlist']);
+async function readMpdQueueFiles(mpdHost, executeMpc = (args) => execFileP('mpc', args)) {
+  const { stdout } = await executeMpc(['-h', mpdHost, '-f', '%file%', 'playlist']);
   return String(stdout || '').split(/\r?\n/).map((line) => String(line || '').trim()).filter(Boolean);
 }
 
-async function moveMpdQueueToOrder(mpdHost, currentFiles, targetFiles) {
+async function moveMpdQueueToOrder(mpdHost, currentFiles, targetFiles, executeMpc = (args) => execFileP('mpc', args)) {
   const working = [...currentFiles];
   for (let targetIndex = 0; targetIndex < targetFiles.length; targetIndex += 1) {
     if (working[targetIndex] === targetFiles[targetIndex]) continue;
     let sourceIndex = targetIndex + 1;
     while (sourceIndex < working.length && working[sourceIndex] !== targetFiles[targetIndex]) sourceIndex += 1;
     if (sourceIndex >= working.length) throw new Error('Queue changed while applying shuffle order');
-    await execFileP('mpc', ['-h', mpdHost, 'move', String(sourceIndex), String(targetIndex)]);
+    // mpc's CLI positions are 1-based even though MPD's protocol positions are 0-based.
+    await executeMpc(['-h', mpdHost, 'move', String(sourceIndex + 1), String(targetIndex + 1)]);
     const [moved] = working.splice(sourceIndex, 1);
     working.splice(targetIndex, 0, moved);
   }
@@ -878,8 +879,8 @@ export function registerConfigDiagnosticsRoutes(app, deps) {
       }
 
       if (action === 'shuffle' || action === 'shufflequeue') {
-        const { stdout: beforeStatus } = await execFileP('mpc', ['-h', mpdHost, 'status']);
-        const beforeFiles = await readMpdQueueFiles(mpdHost);
+        const { stdout: beforeStatus } = await executeMpc(['-h', mpdHost, 'status']);
+        const beforeFiles = await readMpdQueueFiles(mpdHost, executeMpc);
         if (beforeFiles.length < 2) {
           return res.status(400).json({ ok: false, error: 'Not enough queued tracks to shuffle.' });
         }
@@ -895,10 +896,10 @@ export function registerConfigDiagnosticsRoutes(app, deps) {
           ...shuffleArray(beforeFiles.slice(upcomingStart)),
         ];
         const randomWasOn = /random:\s*on/i.test(String(beforeStatus || ''));
-        if (randomWasOn) await execFileP('mpc', ['-h', mpdHost, 'random', 'off']);
-        await moveMpdQueueToOrder(mpdHost, beforeFiles, targetFiles);
-        const { stdout: afterStatus } = await execFileP('mpc', ['-h', mpdHost, 'status']);
-        const afterFiles = await readMpdQueueFiles(mpdHost);
+        if (randomWasOn) await executeMpc(['-h', mpdHost, 'random', 'off']);
+        await moveMpdQueueToOrder(mpdHost, beforeFiles, targetFiles, executeMpc);
+        const { stdout: afterStatus } = await executeMpc(['-h', mpdHost, 'status']);
+        const afterFiles = await readMpdQueueFiles(mpdHost, executeMpc);
         liveQueueShuffleUndo = {
           originalFiles: beforeFiles,
           shuffledFiles: afterFiles,
@@ -922,14 +923,14 @@ export function registerConfigDiagnosticsRoutes(app, deps) {
         if (!liveQueueShuffleUndo) {
           return res.status(409).json({ ok: false, error: 'No reversible shuffle is available.' });
         }
-        const currentFiles = await readMpdQueueFiles(mpdHost);
+        const currentFiles = await readMpdQueueFiles(mpdHost, executeMpc);
         if (!reconcileShuffleUndo(currentFiles)
           || queueFingerprint(currentFiles) !== queueFingerprint(liveQueueShuffleUndo?.shuffledFiles || [])) {
           return res.status(409).json({ ok: false, error: 'The queue changed after shuffle; undo is no longer available.' });
         }
-        await moveMpdQueueToOrder(mpdHost, currentFiles, liveQueueShuffleUndo.originalFiles);
-        const { stdout: afterStatus } = await execFileP('mpc', ['-h', mpdHost, 'status']);
-        const afterFiles = await readMpdQueueFiles(mpdHost);
+        await moveMpdQueueToOrder(mpdHost, currentFiles, liveQueueShuffleUndo.originalFiles, executeMpc);
+        const { stdout: afterStatus } = await executeMpc(['-h', mpdHost, 'status']);
+        const afterFiles = await readMpdQueueFiles(mpdHost, executeMpc);
         const restored = queueFingerprint(afterFiles) === queueFingerprint(liveQueueShuffleUndo.originalFiles);
         liveQueueShuffleUndo = null;
         if (!restored) return res.status(409).json({ ok: false, error: 'Queue changed while undoing shuffle.' });
