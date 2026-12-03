@@ -530,7 +530,7 @@ const millsHarmonyClient = new HarmonyHubClient({
   capabilities: RUNTIME_CAPABILITIES,
 });
 
-const nonMpdScrobbler = createLastfmScrobbler({
+const lastfmScrobbler = createLastfmScrobbler({
   getCredentials: () => {
     const cfg = readEffectiveRuntimeConfig(RUNTIME_STATE_PATHS.configPath);
     const master = cfg[Symbol.for('sonuvi.master.document')];
@@ -556,7 +556,7 @@ const listeningHistory = createListeningHistoryStore({
       return;
     }
     await updateEvent(event.sessionId, { lastfmScrobbleState: 'submitting' });
-    const result = await nonMpdScrobbler.submit(event);
+    const result = await lastfmScrobbler.submit(event);
     await updateEvent(event.sessionId, {
       lastfmScrobbleState: result.state,
       lastfmScrobbleError: result.error || '',

@@ -60,7 +60,7 @@ test('socket source and role are enforced independently of spoofed forwarding he
 });
 test('native admin, enrollment, installer, maintenance and unrelated API routes never reach upstream', async t => {
   const f = await fixture(t);
-  for (const path of ['/v1/admin/configuration', '/v1/admin/configuration/operation', '/v1/admin/library/status', '/v1/mobile/pairing/presentations', '/v1/bootstrap/enroll', '/install', '/config/runtime/admin', '/config/services/mpdscribble/action', '/config/runtime/ensure-podcast-root', '/mpd/command', '/queue/clear', '/__controller/pairings', '/health']) {
+  for (const path of ['/v1/admin/configuration', '/v1/admin/configuration/operation', '/v1/admin/library/status', '/v1/mobile/pairing/presentations', '/v1/bootstrap/enroll', '/install', '/config/runtime/admin', '/config/services/mpdscribble/status', '/config/services/mpdscribble/action', '/config/runtime/ensure-podcast-root', '/mpd/command', '/queue/clear', '/__controller/pairings', '/health']) {
     for (const method of ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']) assert.equal((await f.call(path, { method, body: null })).status, 404, `${method} ${path}`);
   }
   assert.equal(f.calls.length, 0);

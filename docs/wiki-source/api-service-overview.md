@@ -72,7 +72,7 @@ Based on current wiki work and repo-visible interface behavior, the API service 
 - YouTube search/resolve/playlist/queue flows
 - radio metadata debug/evaluation flows
 - Alexa domain verification and related setup checks
-- service-control actions such as mpdscribble control
+- supported application and display control actions
 - moOde browser-target inspection and related display-control helpers
 - podcast automation/status helpers
 

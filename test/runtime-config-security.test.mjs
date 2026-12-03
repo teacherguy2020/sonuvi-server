@@ -111,7 +111,7 @@ test('immutable config accepts only the explicit non-secret allowlist', async (t
   const configPath = path.join(directory, 'now-playing.config.json');
   const allowed = baseConfig({
     deployment: { sourceOfTruthNode: 'api', syncMethod: 'scp' },
-    features: { mpdscribbleControl: true },
+    features: { lastfm: true },
     alexa: {
       enabled: false,
       heardAlbums: [{ album: 'Example Album', key: 'example album', source: 'alexa', status: 'resolved', resolvedTo: 'Example Album', at: '2026-10-28T00:00:00.000Z' }],
@@ -132,6 +132,7 @@ test('immutable config accepts only the explicit non-secret allowlist', async (t
     const sentinel = 'must-not-appear';
     await fs.writeFile(configPath, JSON.stringify({
       ...allowed,
+      features: { ...allowed.features, mpdscribbleControl: true },
       runtime: { ...allowed.runtime, unexpectedSetting: sentinel },
       nodes: [{ ...allowed.nodes[0], unexpectedNodeSetting: sentinel }],
     }), 'utf8');
@@ -139,6 +140,7 @@ test('immutable config accepts only the explicit non-secret allowlist', async (t
       () => loadConfig(configPath),
       (error) => {
         assert.equal(error?.name, 'ImmutableConfigSchemaError');
+        assert.match(String(error?.message || ''), /features\.mpdscribbleControl/);
         assert.match(String(error?.message || ''), /runtime\.unexpectedSetting/);
         assert.match(String(error?.message || ''), /nodes\[0\]\.unexpectedNodeSetting/);
         assert.equal(String(error?.message || '').includes(sentinel), false);

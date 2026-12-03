@@ -34,10 +34,9 @@ MPD local history uses the existing conservative rule:
   seconds))`; and
 - an unknown-duration track requires 240 seconds.
 
-MPD Last.fm submission is now owned by Sonuvi in the live deployment.
-`LASTFM_MPD_MODE=active` enables the backend hook, and `mpdscribble.service`
-is disabled. The previous shadow mode and mpdscribble rollback path remain
-documented below for safe recovery, but they are not the current production
+MPD Last.fm submission is owned by Sonuvi. The active mode enables the backend
+hook. Shadow and disabled remain valid Sonuvi controls: they preserve local
+qualification and history without an MPD Last.fm submission.
 state.
 
 ### iOS / CarPlay
@@ -141,29 +140,13 @@ Current production behavior:
 
 - MPD: local history in Sonuvi and backend Last.fm submission.
 - Non-MPD: local history in Sonuvi and backend Last.fm submission.
-- mpdscribble: disabled; its files and configuration were not modified.
 
-### MPD migration modes and rollback
 
-The first MPD migration step is controlled by `LASTFM_MPD_MODE`, which
-defaults to `shadow`. In shadow mode, qualifying MPD sessions use the shared
-history qualification and deduplication path, resolve a canonical mobile
-track ID when available, and record `lastfmScrobbleState`
-`mpd-shadow-qualified`. Sonuvi does not submit those MPD sessions to Last.fm;
-mpdscribble remains the sole MPD scrobbler.
-
-`LASTFM_MPD_MODE=disabled` preserves the original mpdscribble-authoritative
-diagnostic state without invoking the backend hook. `LASTFM_MPD_MODE=shadow`
-allows qualification comparison without backend submission. The live system
-uses `LASTFM_MPD_MODE=active` only while mpdscribble is disabled, after the
-shadow comparison and duplicate-submission validation were completed.
-
-The migration has been completed after non-MPD submission, shadow comparison,
-and duplicate-submission validation. If rollback is required, stop or disable
-Sonuvi MPD submission before re-enabling mpdscribble.
-
-Qobuz Connect is intentionally excluded from this history path while PiBuZ
-owns the renderer. UPnP Sonuvi playback suppresses the duplicate MPD-history
+### MPD submission modes
+Shadow records qualifying MPD sessions without Last.fm submission.
+Disabled records MPD history as mpd-scrobbling-disabled without invoking submission.
+Active submits each qualifying deduplicated MPD session once when protected credentials are configured.
+Qobuz Connect is intentionally excluded from this history path while PiBuZ owns the renderer. UPnP Sonuvi playback suppresses the duplicate MPD-history
 observation and records only through an explicit supported source event when
 one exists. A remote source must not be attributed to MPD merely because the
 renderer exposes an MPD-compatible transport.
@@ -183,12 +166,8 @@ session ID is persisted, and status updates rewrite the event file atomically.
 This means Last.fm failure cannot prevent local history. Repeated event
 delivery finds the existing session and does not append or submit again.
 
-## Future migration
+## Ongoing verification
+Continue verifying one local play and at most one Sonuvi Last.fm submission per qualifying session.
+Persisted history records remain historical evidence and are never rewritten or deleted by this behavior.
 
-The MPD migration has now been exercised in production. Retain the rollback
-path and continue verifying that MPD, iOS, CarPlay, and other sources each
-produce one local play and at most one Last.fm scrobble. If a rollback is ever
-needed, stop Sonuvi MPD submission before re-enabling mpdscribble to avoid
-double submissions.
-
-*Last reviewed: 2026-10-28 America/Chicago*
+*Last reviewed: 2026-12-03 America/Chicago*

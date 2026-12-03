@@ -211,10 +211,9 @@ Secrets, tokens, signatures, and session keys remain server-side. The Vibe
 API key and username continue to be saved through the normal Last.fm metadata
 configuration path and are never used as Sonuvi credential fallbacks.
 
-The former mpdscribble service-control card and hero pill are no longer part
-of the user-facing configuration workflow. The legacy service endpoints may
-remain for compatibility, but mpdscribble is disabled in the current Sonuvi
-deployment.
+Sonuvi owns configured Last.fm submission for qualifying playback. There is no
+separate scrobbler service-control card or endpoint in the configuration
+workflow.
 
 ## `checkAlexaDomain()`
 Observed behavior includes:
@@ -244,8 +243,6 @@ Based on current inspection, important API endpoints used by `config.html` inclu
 
 ### Service/admin actions
 - `POST /config/restart-services`
-- `GET /config/services/mpdscribble/status`
-- `POST /config/services/mpdscribble/action`
 
 ### Alexa/integration checks
 - `POST /config/alexa/check-domain`
@@ -347,8 +344,9 @@ This makes it one of the most important pages in the operator/admin branch.
 `config-display-and-render-features.md` is the dedicated drill-down for the smaller display/presentation feature cards inside Config.
 
 `config-ratings.md` is the dedicated drill-down for the ratings setup and sticker-DB maintenance block inside Config.
+`config-lastfm-and-scrobbling.md` is the dedicated drill-down for Sonuvi Last.fm submission and Vibe-related Config behavior.
 
-`config-lastfm-and-scrobbling.md` is the dedicated drill-down for mpdscribble, Last.fm, and Vibe-related Config behavior.
+
 
 `config-notifications.md` is the dedicated drill-down for the Pushover-backed track notifications block and its monitor/timing controls.
 

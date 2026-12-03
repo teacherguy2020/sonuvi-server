@@ -396,8 +396,6 @@ export function registerConfigDiagnosticsRoutes(app, deps) {
     { group: 'Runtime/Admin', method: 'POST', path: '/config/runtime/resolve-host', body: { host: '' } },
     { group: 'Runtime/Admin', method: 'POST', path: '/config/restart-api', body: {} },
     { group: 'Runtime/Admin', method: 'POST', path: '/config/restart-services', body: {} },
-    { group: 'Runtime/Admin', method: 'GET', path: '/config/services/mpdscribble/status' },
-    { group: 'Runtime/Admin', method: 'POST', path: '/config/services/mpdscribble/action', body: { action: 'restart' } },
 
     { group: 'Last.fm', method: 'GET', path: '/config/lastfm/top-tracks', query: { period: '1month', limit: 18 } },
     { group: 'Last.fm', method: 'GET', path: '/config/lastfm/recent-tracks', query: { limit: 18 } },

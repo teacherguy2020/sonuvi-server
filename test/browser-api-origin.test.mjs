@@ -85,6 +85,11 @@ test('embedded now-playing first-paint artwork uses the shared origin',()=>{
   assert.match(s,/globalThis\.NPArt\.apiBase\(\)\}\/art\/current/,page);
  }
 });
+test('Diagnostics fallback catalog has no retired mpdscribble calls', () => {
+ const s=fs.readFileSync(path.join(root,'scripts/diagnostics.js'),'utf8');
+ assert.doesNotMatch(s,/mpdscribble/i);
+});
+
 test('Diagnostics preserves entered credentials and reuses browser authorization',()=>{
  const s=fs.readFileSync(path.join(root,'scripts/diagnostics.js'),'utf8');
  assert.doesNotMatch(s,/cfg\?\.trackKey/);

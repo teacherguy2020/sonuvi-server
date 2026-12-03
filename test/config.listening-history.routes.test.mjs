@@ -86,6 +86,20 @@ test('local listening-history diagnostics expose persisted qualification status'
   assert.equal(received.limit, 2);
 });
 
+test('retired mpdscribble routes are not registered and cannot invoke remote process controls', async () => {
+  const app = appFixture();
+  registerConfigRuntimeAdminRoutes(app, {
+    requireTrackKey: () => true,
+    trackKey: 'track-key',
+    log: { debug() {} },
+  });
+  assert.equal(app.routes.has('/config/services/mpdscribble/status'), false);
+  assert.equal(app.routes.has('POST /config/services/mpdscribble/action'), false);
+
+  const source = await fs.readFile(new URL('../src/routes/config.runtime-admin.routes.mjs', import.meta.url), 'utf8');
+  assert.doesNotMatch(source, /mpdscribble|systemctl .*mpdscribble/i);
+});
+
 test('existing Last.fm row endpoints fall back to local history when unconfigured', async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'now-playing-runtime-config-'));
   const configPath = path.join(dir, 'config.json');

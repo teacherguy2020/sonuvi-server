@@ -188,7 +188,7 @@ test('qualified non-MPD history invokes the asynchronous hook once and persists 
   });
 });
 
-test('MPD history remains mpdscribble-authoritative and does not invoke non-MPD hooks', async () => {
+test('MPD history marks disabled scrobbling without invoking the submission hook', async () => {
   let hookCalls = 0;
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'now-playing-history-mpd-hook-'));
   try {
@@ -203,9 +203,43 @@ test('MPD history remains mpdscribble-authoritative and does not invoke non-MPD 
       source: 'mpd',
     });
     assert.equal(result.recorded, true);
-    assert.equal(result.event.lastfmScrobbleState, 'mpdscribble-authoritative');
+    assert.equal(result.event.lastfmScrobbleState, 'mpd-scrobbling-disabled');
     await new Promise((resolve) => setTimeout(resolve, 10));
     assert.equal(hookCalls, 0);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('MPD active mode qualifies and invokes the submission hook exactly once', async () => {
+  let hookCalls = 0;
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'now-playing-history-mpd-active-'));
+  try {
+    const store = createListeningHistoryStore({
+      eventPath: path.join(dir, 'history.jsonl'),
+      statePath: path.join(dir, 'history.state.json'),
+      onQualified: async (event, { updateEvent }) => {
+        hookCalls += 1;
+        await updateEvent(event.sessionId, { lastfmScrobbleState: 'submitted' });
+      },
+    });
+    const first = await store.observe({
+      status: status(90),
+      song: song({ durationSec: 180 }),
+      source: 'mpd',
+      lastfmMode: 'active',
+    });
+    const duplicate = await store.observe({
+      status: status(120),
+      song: song({ durationSec: 180 }),
+      source: 'mpd',
+      lastfmMode: 'active',
+    });
+    assert.equal(first.recorded, true);
+    assert.equal(first.event.lastfmScrobbleState, 'mpd-submission-pending');
+    assert.equal(duplicate.reason, 'already-recorded');
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.equal(hookCalls, 1);
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
   }

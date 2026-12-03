@@ -40,7 +40,7 @@ test('Last.fm qualification uses the documented half-or-four-minute rule', () =>
   }), false);
 });
 
-test('non-MPD scrobbler submits one signed request without exposing credentials to clients', async () => {
+test('Last.fm scrobbler submits one signed request without exposing credentials to clients', async () => {
   let request;
   const scrobbler = createLastfmScrobbler({
     apiKey: 'api-key',
@@ -103,7 +103,7 @@ test('HTTP success is not accepted scrobbling when ignored or missing acceptance
   }
 });
 
-test('MPD is excluded by the caller contract and missing credentials never submit', async () => {
+test('Missing credentials never submit', async () => {
   const scrobbler = createLastfmScrobbler({ fetchImpl: async () => { throw new Error('must not call'); } });
   assert.equal(scrobbler.configured, false);
   assert.deepEqual(await scrobbler.submit({

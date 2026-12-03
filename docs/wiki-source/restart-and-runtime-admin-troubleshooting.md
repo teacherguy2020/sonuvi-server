@@ -41,7 +41,7 @@ Typical examples:
 - moOde display-mode changes
 - browser URL changes
 - PeppyMeter / PeppyALSA actions
-- mpdscribble control
+- supported application/service controls
 - host/service checks triggered through runtime-admin routes
 
 Usually means:

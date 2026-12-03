@@ -408,11 +408,9 @@ Observed request/response-shape examples with high confidence:
   - diagnostics catalog example body:
     - `host: ''`
 
-Service-control family:
-- `GET /config/services/mpdscribble/status`
-- `POST /config/services/mpdscribble/action`
-  - diagnostics catalog example body:
-    - `action: 'restart'`
+No retired scrobbler-service endpoints are exposed. MPD Last.fm submission is
+controlled by Sonuvi's configured mode and protected credentials, not by a
+runtime daemon-control route.
 
 Alexa runtime check:
 - `POST /config/alexa/check-domain`

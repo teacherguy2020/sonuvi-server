@@ -100,7 +100,7 @@ Feature entry pages:
 - `config-podcasts-and-library-paths.md` — podcast and path ownership workflows
 - `config-display-and-render-features.md` — render/display/artwork-related config features
 - `config-ratings.md` — ratings DB enablement and maintenance
-- `config-lastfm-and-scrobbling.md` — mpdscribble, Last.fm, and Vibe-related settings
+- `config-lastfm-and-scrobbling.md` — Sonuvi Last.fm submission and Vibe-related settings
 - `config-notifications.md` — Pushover and track-notification controls
 - `config-alexa-setup.md` — Alexa setup/provisioning and route verification
 - `config-advanced-json.md` — raw full-config editing and save behavior

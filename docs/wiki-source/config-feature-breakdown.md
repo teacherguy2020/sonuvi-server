@@ -111,8 +111,7 @@ Observed elements include:
 ### Why it matters
 This makes Sonuvi Last.fm both a credential-configuration concern and an
 authorization concern. Credentials are written to the protected server
-environment, never browser storage or the Vibe config JSON. The former
-mpdscribble card and hero controls are no longer exposed.
+environment, never browser storage or the Vibe config JSON. Scrobbling is configured through Sonuvi Last.fm settings; no daemon-control card or hero control is exposed.
 
 ## 6. Last.fm / Vibe
 
@@ -139,7 +138,7 @@ It affects:
 The page explicitly notes:
 - Vibe tools depend on this configuration
 - the Last.fm row relies on scrobble history
-- mpdscribble is a common source, but not the only possible scrobble source
+- Sonuvi local history exposes qualification and submission state for the configured playback mode
 
 So this section is not just “enter API key.” It defines part of the curation/discovery layer.
 
@@ -277,7 +276,6 @@ Observed feature toggles include at least:
 - podcasts
 - radio
 - moOde display takeover
-- mpdscribble control
 - ratings
 - Last.fm
 - Alexa skill
@@ -297,14 +295,13 @@ Config currently exposes:
 
 So the wiki should not collapse them into one voice/notify blob.
 
-## Last.fm vs mpdscribble
-These are strongly related but still distinct.
+## Sonuvi Last.fm submission
 
-Config suggests:
-- mpdscribble is a controllable scrobble/runtime service layer
-- Last.fm is the downstream feature/integration layer used for Vibe and row presentation
-
-That distinction matters when debugging or documenting scrobble-based behavior.
+Sonuvi owns qualification, deduplication, and optional Last.fm submission. Its
+active, shadow, and disabled modes are intentional Sonuvi controls: active
+submits qualifying MPD plays, shadow records qualification without submission,
+and disabled records history without submitting. Last.fm remains the
+integration used for Vibe and row presentation.
 
 ## Ratings vs general preferences
 Ratings setup here is not just a visual preference.
@@ -326,7 +323,7 @@ Now serves as the dedicated drill-down for Podcasts enablement, podcast-root pat
 Now serves as the dedicated drill-down for Radio Artwork, moOde Display Enhancement, Animated Art, and Album Personnel.
 
 ### `config-lastfm-and-scrobbling.md`
-Now serves as the dedicated drill-down for mpdscribble, Last.fm, and Vibe-related Config behavior.
+Now serves as the dedicated drill-down for Sonuvi Last.fm submission and Vibe-related Config behavior.
 
 ### `config-notifications.md`
 Now serves as the dedicated drill-down for Pushover-backed track notifications and monitor tuning inside Config.
@@ -370,7 +367,6 @@ It shows that Config includes at least these major feature clusters:
 - podcasts
 - radio artwork
 - moOde display enhancement
-- mpdscribble
 - Last.fm / Vibe
 - Alexa setup
 - ratings DB management
