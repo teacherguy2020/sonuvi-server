@@ -9,7 +9,8 @@ This page documents the Last.fm and scrobbling-related portions of `now-playing/
 Sonuvi owns the centralized Last.fm submission path for both MPD/moOde and
 non-MPD playback. The user-facing configuration workflow has no separate
 scrobbler daemon controls. The active, shadow, and disabled modes are
-intentional Sonuvi controls, not Sonuvi mode settings.
+centralized Sonuvi submission modes; they do not require a separate scrobbler
+daemon.
 
 The Config page has two intentionally separate Last.fm areas:
 
@@ -155,7 +156,7 @@ local.
 
 ### Vibe planner v2
 
-On 2026-12-03, an isolated runtime trial validated a richer Vibe planner using
+On 2026-10-30, an isolated runtime trial validated a richer Vibe planner using
 the existing protected `LASTFM_API_KEY`; no credentials were created, copied,
 or exposed. It builds a local MPD metadata index, plans a small 12-entry queue
 before mutation, and only then applies local matches. This source revision

@@ -37,7 +37,6 @@ MPD local history uses the existing conservative rule:
 MPD Last.fm submission is owned by Sonuvi. The active mode enables the backend
 hook. Shadow and disabled remain valid Sonuvi controls: they preserve local
 qualification and history without an MPD Last.fm submission.
-state.
 
 ### iOS / CarPlay
 
