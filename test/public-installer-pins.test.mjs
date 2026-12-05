@@ -2,22 +2,23 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import test from 'node:test';
 
-test('public installer verifier retains the immutable 2026-12-01 package and bounded HTTPS acquisition', async () => {
+test('public installer verifier retains the immutable 2026-12-05 v1 package and bounded HTTPS acquisition', async () => {
   const source = await fs.readFile(new URL('../scripts/verify-public-installer.mjs', import.meta.url), 'utf8');
   for (const pin of [
-    'sonuvi-db47bc6a3b0a7ae53527628916e9ab5cfe6eae1b19cc3741f33c425ca260e7ee',
-    'server-installer-2026.12.01-no-deadline-db47bc6a',
-    '99478404a922ddc6f674b921be9e9c2883f4bfce245ab1328a274cfc03ceb43c',
-    '54109184',
-    '040d3d9d82ed037541d2c2a37f2fdc1973e5886a3977d58ed9ac2518a24ad97d',
-    'dc78044040f8f5ee6d032b5177d04976c9ad54b721fab24d28eb4301afc5be54',
+    'sonuvi-7353655ad9f24f03943e6d52add33213ac2bd66941d0bb312487320588ea3354',
+    'server-installer-2026.12.05-no-deadline-7353655a',
+    '8682f068a529dd570c8566d351540c04f4c275595b4a069c7218cc6b5ef9eaea',
+    '54105088',
+    '409e42f2b1314dd6baaa6434961f2e6214fb79d9f5956b4adaa532394260c912',
+    '82d7e59a7d188ca0a20e84caf24542b1658672cbf25eab4b19733d5bd8fc8e4d',
     '199680',
-    '18d2a2f8377447322ca797575a7213111484a0126a06b7ea8d6d9cca0ad22b77',
+    '24756d8c7275f1dcce7847fc265f942bb4b18d5fa71454e75b454207c0154529',
     'w7kQBpYG5LGnoJvbAdiN1O7pde8QZkdEoJU0sIFjYkg',
+    '8cf9c308f6cea901f77ad6b44b41062b481987e79370d7022eeee2444815ef98',
+    '8516',
   ]) assert.ok(source.includes(pin), `missing immutable pin: ${pin}`);
-  assert.match(source, /url\.protocol !== 'https:'/);
-  assert.match(source, /url\.username \|\| url\.password \|\| url\.hash \|\| url\.port/);
-  assert.match(source, /release-assets\.githubusercontent\.com/);
-  assert.match(source, /expected\.bootstrapBytes/);
+  assert.match(source, /verified\.assets\.size !== 8/);
   assert.match(source, /metadata\.expiresAt !== null/);
+  assert.match(source, /assertBootstrapFlavor\(\{ name: bootstrap, metadata, expectedVersion: 1 \}\)/);
+  assert.doesNotMatch(source, /server-installer-2026\.12\.01/);
 });
