@@ -26,8 +26,8 @@ The client-delivered capsule is:
 ~~~text
 scripts/sonuvi-sftp-bootstrap-admit-v2.sh
 contract: sonuvi.gate-c-first-v2-bootstrap-admission.v1
-SHA-256: eee54a036415d224568c337a1327d6521c32d5e6e22313356e0bfec6deb57d59
-bytes: 83318
+SHA-256: 9fa9a2dce40fb9f63972630c53bd0fbf20ff52cb7487e1a5125a3e307ff5a756
+bytes: 84667
 ~~~
 
 It is outside the signed Server kit. The signed v1/v2 archives, release
@@ -141,8 +141,9 @@ Creation first uses the bounded private sibling
 `.bfa_<UUID>.creating`; it is renamed to `bfa_<UUID>` only after an exact,
 root-owned intent and preparing journal have both been durably written. A
 recovery for that exact ID may publish this staging directory only after it
-re-verifies the recorded target, SSH account/UID/GID, installed release, v1
-kit, and trust anchor.
+re-verifies the recorded target, SSH account/UID/GID, installed release, exact
+raw signed v1 manifest digest, v1 kit, and trust anchor before publishing that
+staging directory or writing a recovery receipt.
 
 Every durable JSON write retains a narrowly allowlisted receipt rather than
 silently ignoring arbitrary dotfiles:
@@ -181,14 +182,19 @@ retained evidence.
 
 Recovery is operation-bound and reads durable root-owned evidence rather than
 reopening a mutable SFTP archive; it remains usable after a client removes a
-staged file following a lost reply. A complete intent plus a missing/partial
-bounded journal resolves to a terminal `aborted_before_promotion` result only
-while v2 remains absent, or commits a verified candidate-active result after
-promotion. Malformed/incomplete intent or ambiguous retained state blocks
-normal helpers rather than reopening admission. A repeat request with the same
-exact bindings returns already_admitted only after the current target/account,
-installed signed v1 release manifest, root v2 tree, and retained v1 evidence
-re-verify.
+staged file following a lost reply. Before *any* recovery mutation (including
+publishing `.bfa_<UUID>.creating`), it rechecks the exact raw v1 manifest
+SHA-256 against both the intent and the pinned signed v1 digest. A complete
+intent plus a missing/partial bounded journal resolves to a terminal
+`aborted_before_promotion` result only while v2 remains absent, or commits a
+verified candidate-active result after promotion. A verified `promoted` journal
+advances directly to `committed`; it never replays the same transition. If a
+crash reached a terminal journal rename before its receipt link, recovery adds
+only that bounded hard-link receipt and retains all prior evidence.
+Malformed/incomplete intent or ambiguous retained state blocks normal helpers
+rather than reopening admission. A repeat request with the same exact bindings
+returns already_admitted only after the current target/account, installed signed
+v1 release manifest, root v2 tree, and retained v1 evidence re-verify.
 
 First admission changes only v2 bootstrap evidence/tree. It does not alter the
 Server current release, systemd services, account credentials, pairings,
@@ -256,16 +262,21 @@ It verifies artifact-manifest.json before mount, requires an ARM64 Docker
 engine, mounts fresh and upgrade artifact directories read-only, creates a
 real December 1 v1 fresh-install baseline using the immutable v1 capsule/kit
 and release archive, seeds independent identity/pairings/config/library/history
-fixture state, admits the immutable v2 kit, performs guarded existing-release
-stage/activate/recover, and emits the full guarded helper JSON/stdout/stderr
-on any activation failure. It checks repeat/lost-reply after staged-file
+fixture state (including a valid `now-playing.browse-index.v2` catalog, because
+a schema-less catalog is correctly rejected by the immutable candidate), admits
+the immutable v2 kit, performs guarded existing-release stage/activate/recover,
+and on activation failure captures the typed helper response, activation and
+startup journals, current-link state, systemctl properties/status, and bounded
+service journal output before the next fixture reset. It checks repeat/lost-reply after staged-file
 removal; wrong SSH account; wrong signed v1 baseline/signer; target/release,
 length/owner/mode/symlink/hardlink and pending-release negatives; retained
 failed-copy evidence remains byte-identical across a later pre-existing-v2
 rejection; unsupported NOREPLACE and destination collision/no-overwrite;
 before/after durable write, fsync, publication, replacement, replacement
-receipt-link, and NOREPLACE interruptions; bounded lock-holder cleanup; and
-protected-state hashes.
+receipt-link, and NOREPLACE interruptions; all post-NOREPLACE `promoted` and
+`committed` journal write/fsync/replace/receipt boundaries; interrupted recovery,
+repeated recovery, guarded-stage acceptance of retained evidence; bounded
+lock-holder cleanup; and protected-state hashes.
 
 It is not runnable in the coding sandbox because Docker, root/systemd, and
 ARM64 systemd fixture capability are unavailable here. Passing it is Linux

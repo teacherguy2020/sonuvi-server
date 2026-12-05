@@ -12,7 +12,7 @@ export const GATE_C_FIRST_V2_ADMISSION_JOURNAL_ROOT = '/var/lib/sonuvi-bootstrap
 // later merely from a missing v2 tree.
 export const GATE_C_FIRST_V2_ADMISSION_INITIAL_V2_STATE = 'absent';
 // Updated with the exact executable digest by the source test/review workflow.
-export const GATE_C_FIRST_V2_ADMISSION_CAPSULE_SHA256 = 'eee54a036415d224568c337a1327d6521c32d5e6e22313356e0bfec6deb57d59';
+export const GATE_C_FIRST_V2_ADMISSION_CAPSULE_SHA256 = '9fa9a2dce40fb9f63972630c53bd0fbf20ff52cb7487e1a5125a3e307ff5a756';
 
 // This is a one-time bridge, deliberately pinned to the immutable December
 // v1 baseline and the already-published first v2 candidate. A later v2 kit

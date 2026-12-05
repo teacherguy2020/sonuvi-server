@@ -1275,10 +1275,15 @@ async function recover(operationId, targetIdentity, sshUser) {
   phase('trust');
   const anchors = await anchorContext();
   phase('v1');
-  await assertKitTree(V1, {
+  const v1 = await assertKitTree(V1, {
     version: 1, files: V1_FILES, markerName: '.sonuvi-bootstrap-kit-v1.sha256', expectedMarker: record.intent.v1BootstrapKitSHA256,
     expectedReleaseId: record.intent.v1BootstrapReleaseId, expectedAnchorFingerprint: record.intent.v1TrustAnchorSHA256, label: 'v1',
   });
+  // The root-owned intent binds the exact signed v1 manifest bytes, not only
+  // its parsed inventory. This must happen before publishing a complete
+  // private staging directory or writing any recovery receipt.
+  if (v1.manifestSHA256 !== record.intent.v1ManifestSHA256
+    || v1.manifestSHA256 !== SUPPORTED_V1_KIT_MANIFEST_SHA256) fail('first_admission_v1_invalid');
   if (anchors.fingerprint !== record.intent.v1TrustAnchorSHA256) fail('first_admission_trust_anchor_mismatch');
   // A complete intent may have survived before its staging directory crossed
   // into the public operation name. It is still bound to this exact caller,
@@ -1305,13 +1310,21 @@ async function recover(operationId, targetIdentity, sshUser) {
       expectedMarker: record.intent.replacementKitSHA256, expectedReleaseId: record.intent.replacementReleaseId,
       expectedAnchorFingerprint: record.intent.v1TrustAnchorSHA256, label: 'v2' });
     if (committedTree.manifestSHA256 !== SUPPORTED_V2_KIT_MANIFEST_SHA256) fail('first_admission_recovery_required');
+    // A crash can leave the final journal rename durable just before its
+    // receipt link. Re-create only that bounded hard-link receipt; no journal
+    // evidence is deleted or rewritten merely because recovery is repeated.
+    await retainCurrentJournal(record.directory, record.journal);
     return responseBase(record.journal, 'already_admitted');
   }
   if (record.journal.state === 'aborted_before_promotion') {
     if (v2) fail('first_admission_recovery_required');
+    await retainCurrentJournal(record.directory, record.journal);
     return shortRecoveryResponse(operationId, targetIdentity, sshUser, 'aborted_before_promotion');
   }
   if (!v2) {
+    // A promoted journal is durable evidence that NOREPLACE completed. Its
+    // disappearance cannot be reclassified as a pre-promotion abort.
+    if (!['preparing', 'prepared'].includes(record.journal.state)) fail('first_admission_recovery_required');
     record.journal = await transition(record, 'aborted_before_promotion');
     return shortRecoveryResponse(operationId, targetIdentity, sshUser, 'aborted_before_promotion');
   }
@@ -1319,7 +1332,11 @@ async function recover(operationId, targetIdentity, sshUser) {
     expectedMarker: record.intent.replacementKitSHA256, expectedReleaseId: record.intent.replacementReleaseId,
     expectedAnchorFingerprint: record.intent.v1TrustAnchorSHA256, label: 'v2' });
   if (recoveredTree.manifestSHA256 !== SUPPORTED_V2_KIT_MANIFEST_SHA256) fail('first_admission_recovery_required');
-  record.journal = await transition(record, 'promoted');
+  // A power loss after the promoted journal has been published is already a
+  // verified post-NOREPLACE state. transition() correctly rejects a duplicate
+  // state, so it must advance directly to committed rather than replaying
+  // promoted and converting a recoverable operation into a local failure.
+  if (record.journal.state !== 'promoted') record.journal = await transition(record, 'promoted');
   record.journal = await transition(record, 'committed');
   return responseBase(record.journal, 'committed_after_interruption');
 }

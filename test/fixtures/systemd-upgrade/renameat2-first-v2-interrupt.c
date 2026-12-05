@@ -128,10 +128,31 @@ int fsync(int fd) {
   return result;
 }
 
+/* AArch64 exposes the modern *at syscalls but not the legacy non-*at forms.
+ * Use AT_FDCWD fallbacks so the fixture itself remains portable; this is only
+ * reached if libc does not export the interposed symbol. */
+static int fallback_link(const char *oldpath, const char *newpath) {
+#ifdef SYS_linkat
+  return (int)syscall(SYS_linkat, AT_FDCWD, oldpath, AT_FDCWD, newpath, 0);
+#else
+  errno = ENOSYS;
+  return -1;
+#endif
+}
+
+static int fallback_rename(const char *oldpath, const char *newpath) {
+#ifdef SYS_renameat
+  return (int)syscall(SYS_renameat, AT_FDCWD, oldpath, AT_FDCWD, newpath);
+#else
+  errno = ENOSYS;
+  return -1;
+#endif
+}
+
 int link(const char *oldpath, const char *newpath) {
   static link_fn real_link;
   if (!real_link) real_link = (link_fn)dlsym(RTLD_NEXT, "link");
-  if (!real_link) return (int)syscall(SYS_link, oldpath, newpath);
+  if (!real_link) return fallback_link(oldpath, newpath);
   const char *kind = temporary_kind(oldpath);
   const char *receipt_kind = is_journal_target(oldpath) ? temporary_kind(newpath) : NULL;
   char boundary[96];
@@ -186,7 +207,7 @@ static int rename_boundaries(const char *oldpath, const char *newpath, rename_fn
 int rename(const char *oldpath, const char *newpath) {
   static rename_fn real_rename;
   if (!real_rename) real_rename = (rename_fn)dlsym(RTLD_NEXT, "rename");
-  if (!real_rename) return (int)syscall(SYS_rename, oldpath, newpath);
+  if (!real_rename) return fallback_rename(oldpath, newpath);
   return rename_boundaries(oldpath, newpath, real_rename);
 }
 

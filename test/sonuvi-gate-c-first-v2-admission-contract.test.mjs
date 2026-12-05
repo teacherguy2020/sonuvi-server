@@ -169,6 +169,27 @@ test('first-v2 source capsule is independently pinned and executable syntax is f
 });
 
 
+test('capsule recovery binds exact v1 manifest bytes and never replays a published promoted state', async () => {
+  const source = await fs.readFile(path.resolve('scripts/sonuvi-sftp-bootstrap-admit-v2.sh'), 'utf8');
+  const recovery = source.slice(source.indexOf('async function recover('), source.indexOf('async function main()'));
+  assert.match(recovery, /const v1 = await assertKitTree\(V1,/);
+  assert.match(recovery, /v1\.manifestSHA256 !== record\.intent\.v1ManifestSHA256/);
+  assert.match(recovery, /await publishStagedOperation\(record\)/);
+  assert.ok(recovery.indexOf('v1.manifestSHA256 !== record.intent.v1ManifestSHA256')
+    < recovery.indexOf('await publishStagedOperation(record)'), 'v1 raw-manifest binding must precede staged publication');
+  assert.match(recovery, /if \(record\.journal\.state !== 'promoted'\) record\.journal = await transition\(record, 'promoted'\);/);
+  assert.match(recovery, /record\.journal = await transition\(record, 'committed'\);/);
+  assert.match(recovery, /await retainCurrentJournal\(record\.directory, record\.journal\);/);
+});
+
+test('first-v2 interruption interposer uses portable *at syscall fallbacks', async () => {
+  const source = await fs.readFile(path.resolve('test/fixtures/systemd-upgrade/renameat2-first-v2-interrupt.c'), 'utf8');
+  assert.match(source, /syscall\(SYS_linkat, AT_FDCWD, oldpath, AT_FDCWD, newpath, 0\)/);
+  assert.match(source, /syscall\(SYS_renameat, AT_FDCWD, oldpath, AT_FDCWD, newpath\)/);
+  assert.doesNotMatch(source, /\bSYS_link\b/);
+  assert.doesNotMatch(source, /\bSYS_rename\b/);
+});
+
 test('runbook records the exact changed full guard-command identities', async () => {
   const runbook = await fs.readFile(path.resolve('docs/runbooks/sonuvi-first-v2-bootstrap-admission.md'), 'utf8');
   for (const operation of ['stageRelease', 'activateExisting', 'recoverExisting']) {

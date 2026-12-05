@@ -84,10 +84,13 @@ async function fixtureFile(file, bytes, sha256) {
   assert.equal(digest(await fs.readFile(file)), sha256, file + ' has unexpected SHA-256');
 }
 
-function parseLastJson(result, label) {
+function lastJson(result) {
   const line = String(result.stdout || '').trim().split(/\r?\n/).at(-1);
-  let value;
-  try { value = JSON.parse(line); } catch {}
+  try { return JSON.parse(line); } catch { return null; }
+}
+
+function parseLastJson(result, label) {
+  const value = lastJson(result);
   assert.ok(value, label + ' returned no JSON: ' + resultDiagnostic(result));
   return value;
 }
@@ -231,7 +234,10 @@ const PRESERVED = Object.freeze({
   'protected/administrator.json': '{"identity":"fixture-admin","enrolled":true}\n',
   'protected/controller-pairings.json': '{"pairings":["fixture-pairing"]}\n',
   'data/server-identity.json': '{"serverId":"fixture-independent-identity"}\n',
-  'data/library-browse-index.json': '{"library":"preserve-me"}\n',
+  // This is a real persisted browse-index shape, not a made-up marker. The
+  // signed v2 release admits v1/v2/v3 catalog schemas; a schema-less object
+  // correctly fails its compatibility gate before any services are changed.
+  'data/library-browse-index.json': '{"schema":"now-playing.browse-index.v2","builtAt":"2026-12-05T00:00:00.000Z","dbUpdateAt":"","mpdHost":"","counts":{"artists":0,"albums":0,"tracks":0},"artists":[],"albums":[],"tracks":[],"fixture":"preserve-me"}\n',
   'data/history.json': '{"history":["preserve-me"]}\n',
   'config/now-playing.config.json': '{"fixture":"preserve-me"}\n',
 });
@@ -288,6 +294,75 @@ function serviceStates() {
   }));
 }
 
+function boundedDiagnostic(value, limit = 16 * 1024) {
+  const text = String(value || '');
+  return text.length > limit ? text.slice(-limit) : text;
+}
+
+function commandDiagnostic(command, args) {
+  try {
+    const result = run(command, args);
+    return {
+      status: result.status,
+      signal: result.signal || null,
+      stdout: boundedDiagnostic(result.stdout),
+      stderr: boundedDiagnostic(result.stderr),
+    };
+  } catch (error) {
+    return { error: String(error?.message || error) };
+  }
+}
+
+async function fileDiagnostic(file) {
+  try {
+    const stat = await fs.lstat(file);
+    const bytes = stat.isFile() && !stat.isSymbolicLink() ? await fs.readFile(file) : null;
+    return {
+      kind: stat.isDirectory() ? 'directory' : stat.isFile() ? 'file' : 'other',
+      mode: stat.mode & 0o7777,
+      uid: stat.uid,
+      gid: stat.gid,
+      nlink: stat.nlink,
+      bytes: stat.size,
+      sha256: bytes ? digest(bytes) : null,
+      contents: bytes ? boundedDiagnostic(bytes.toString('utf8')) : null,
+    };
+  } catch (error) {
+    return error?.code === 'ENOENT' ? { missing: true } : { error: String(error?.message || error) };
+  }
+}
+
+async function activationFailureDiagnostic() {
+  const checkpoints = '/var/lib/sonuvi/checkpoints';
+  const current = await fs.readlink('/opt/sonuvi/current').catch((error) => error?.code === 'ENOENT' ? null : `ERROR:${error?.message || error}`);
+  const helperState = Object.fromEntries(await Promise.all([
+    'release-activation.lock',
+    'release-upgrade-state.json',
+    'release-activation-state.json',
+    'public-traffic-open.json',
+  ].map(async (name) => [name, await fileDiagnostic(path.join(checkpoints, name))])));
+  const backupRoot = path.join(checkpoints, 'release-upgrade-backups');
+  const backupEntries = await fs.readdir(backupRoot, { withFileTypes: true })
+    .then((entries) => entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort().slice(-4))
+    .catch((error) => error?.code === 'ENOENT' ? [] : [`ERROR:${error?.message || error}`]);
+  const masterMigration = Object.fromEntries(await Promise.all(backupEntries
+    .filter((name) => !name.startsWith('ERROR:'))
+    .map(async (name) => [name, await fileDiagnostic(path.join(backupRoot, name, 'master-configuration.json'))])));
+  const services = Object.fromEntries(['sonuvi-api.service', 'sonuvi-web.service'].map((unit) => [unit, {
+    show: commandDiagnostic('/usr/bin/systemctl', ['show', '--no-pager', '--property=ActiveState,SubState,MainPID,Result,ExecMainCode,ExecMainStatus,Environment', unit]),
+    status: commandDiagnostic('/usr/bin/systemctl', ['status', '--no-pager', '--lines=80', unit]),
+    journal: commandDiagnostic('/usr/bin/journalctl', ['--no-pager', '--output=short-precise', '--lines=120', '--unit', unit]),
+  }]));
+  return JSON.stringify({ current, helperState, backupEntries, masterMigration, services }, null, 2);
+}
+
+async function assertGuardedActivation(result) {
+  if (result.status === 0 && result.response?.ok === true) return result;
+  const diagnostic = await activationFailureDiagnostic();
+  assert.fail('guarded activate-existing response: ' + resultDiagnostic(result)
+    + '\nfirst-v2 fixture activation diagnostic (captured before cleanup):\n' + diagnostic);
+}
+
 async function resetFreshV1() {
   await fs.writeFile(FIXTURE_MARKER, 'owned by first-v2 disposable fixture\n', { mode: 0o600 });
   assert.equal(await fs.readFile(FIXTURE_MARKER, 'utf8'), 'owned by first-v2 disposable fixture\n');
@@ -316,12 +391,12 @@ function guardedCommand(key) {
   return command.slice(prefix.length);
 }
 
-function invokeGuarded(key, input) {
+function invokeGuarded(key, input, { tolerateInvalidJson = false } = {}) {
   const result = run('/bin/sh', ['-c', 'exec ' + guardedCommand(key)], {
     input,
     env: capsuleEnvironment(),
   });
-  return { ...result, response: parseLastJson(result, 'guarded ' + key) };
+  return { ...result, response: tolerateInvalidJson ? lastJson(result) : parseLastJson(result, 'guarded ' + key) };
 }
 
 async function compileInterposer() {
@@ -396,8 +471,8 @@ async function interruptAdmission(request, phase) {
   }
 }
 
-async function interruptDurableAdmission(request, phase) {
-  const marker = '/run/sonuvi-first-v2-durable-' + request.operationId + '-' + phase;
+async function interruptDurableFirst(request, phase, kind) {
+  const marker = '/run/sonuvi-first-v2-durable-' + kind + '-' + request.operationId + '-' + phase;
   await fs.rm(marker, { force: true });
   const child = spawn('/usr/bin/setsid', ['/bin/sh', '-s', '--', ...firstArgs(request)], {
     env: capsuleEnvironment({
@@ -414,10 +489,18 @@ async function interruptDurableAdmission(request, phase) {
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
     assert.equal(await fs.lstat(marker).then(() => true).catch(() => false), true,
-      'durable interruption point was not reached (' + phase + '): ' + childDiagnostic(child));
+      'durable ' + kind + ' interruption point was not reached (' + phase + '): ' + childDiagnostic(child));
   } finally {
-    await stopChild(child, 'first-v2 durable interruption leader', { processGroup: true });
+    await stopChild(child, 'first-v2 durable ' + kind + ' interruption leader', { processGroup: true });
   }
+}
+
+async function interruptDurableAdmission(request, phase) {
+  return interruptDurableFirst(request, phase, 'admission');
+}
+
+async function interruptDurableRecovery(request, phase) {
+  return interruptDurableFirst(request, phase, 'recovery');
 }
 
 async function assertRetainedOperation(operationId, { staged = false } = {}) {
@@ -432,6 +515,46 @@ async function assertRetainedOperation(operationId, { staged = false } = {}) {
       || /^\.journal\.json-(preparing|prepared|promoted|committed|aborted_before_promotion)-[0-7]\.tmp$/.test(name), true,
     'retained evidence contains an unbounded temporary name: ' + name);
   }
+}
+
+function evidenceContentFingerprints(snapshot) {
+  return new Set(Object.entries(snapshot || {})
+    .filter(([, value]) => value.kind === 'file')
+    .map(([, value]) => `${value.bytes}:${value.sha256}`));
+}
+
+function assertEvidenceBytesRetained(before, after, label) {
+  const afterFingerprints = evidenceContentFingerprints(after);
+  for (const fingerprint of evidenceContentFingerprints(before)) {
+    // Recovery may replace journal.json, but every authenticated prior byte
+    // must remain either at its original path or at a bounded receipt path.
+    assert.equal(afterFingerprints.has(fingerprint), true, label + ' deleted retained evidence: ' + fingerprint);
+  }
+}
+
+async function assertCommittedAdmissionReceipt(operationId) {
+  const directory = path.join(FIRST_ROOT, operationId);
+  const journalPath = path.join(directory, 'journal.json');
+  const journal = JSON.parse(await fs.readFile(journalPath, 'utf8'));
+  const journalStat = await fs.lstat(journalPath);
+  assert.equal(journal.state, 'committed');
+  assert.equal(journalStat.nlink, 2, 'committed journal needs its bounded linked receipt');
+  const receipts = (await fs.readdir(directory)).filter((name) => /^\.journal\.json-committed-[0-7]\.tmp$/.test(name));
+  const linked = [];
+  for (const name of receipts) {
+    const stat = await fs.lstat(path.join(directory, name));
+    if (stat.nlink === 2) linked.push(stat);
+  }
+  assert.equal(linked.length, 1, 'committed journal needs exactly one linked current receipt');
+  assert.equal(linked[0].dev, journalStat.dev);
+  assert.equal(linked[0].ino, journalStat.ino);
+}
+
+async function assertGuardedStageAcceptsEvidence(request, label) {
+  const attemptId = 'boot_first_v2_guard_' + request.operationId.slice(4).replaceAll('-', '') + '_' + label;
+  const staged = invokeGuarded('stageRelease', framedStage(v2Envelope, attemptId, await fs.readFile(V2_ARCHIVE), request.targetIdentity));
+  assertStatus(staged, 0, 'guarded stage after ' + label);
+  assert.equal(staged.response.ok, true, resultDiagnostic(staged));
 }
 
 test('actual v1 fresh baseline admits immutable v2, then guarded existing-release upgrade preserves protected state', async () => {
@@ -482,12 +605,11 @@ test('actual v1 fresh baseline admits immutable v2, then guarded existing-releas
     targetIdentity: target,
     expectedPreviousReleaseId: V1_RELEASE,
     envelope: v2Envelope,
-  }), 'utf8'));
-  // Keep the exact helper response in any failure: this is the immutable v2
-  // kit protocol, so a framing mismatch must be diagnosed rather than hidden
-  // behind an empty stderr assertion.
-  assertStatus(activated, 0, 'guarded activate-existing response');
-  assert.equal(activated.response.ok, true, resultDiagnostic(activated));
+  }), 'utf8'), { tolerateInvalidJson: true });
+  // Preserve concrete helper journals, service state, and service logs before
+  // a failed test's next reset removes this disposable fixture. The fixture
+  // does not weaken the signed helper's health acceptance to obtain a pass.
+  await assertGuardedActivation(activated);
   const releaseRecovery = invokeGuarded('recoverExisting', Buffer.from(JSON.stringify({
     operation: 'recover_interrupted_upgrade',
     targetIdentity: target,
@@ -628,6 +750,109 @@ test('first-admission promotion recovery records a bounded absent/present outcom
   } finally {
     await stopChild(holder, 'admission-lock holder');
   }
+});
+
+test('post-NOREPLACE promoted and committed journal crash windows retain evidence, recover repeatedly, and pass the guard', async () => {
+  await compileInterposer();
+  const boundaries = [
+    'before_write', 'after_write', 'before_fsync', 'after_fsync',
+    'before_replace', 'after_replace', 'before_receipt', 'after_receipt',
+  ];
+  let ordinal = 0x81;
+  for (const state of ['journal_promoted', 'journal_committed']) {
+    for (const boundary of boundaries) {
+      const token = ordinal.toString(16).padStart(2, '0');
+      ordinal += 1;
+      const operationId = `bfa_${token.repeat(4)}-${token.repeat(2)}-4${token}${token[0]}-8${token}${token[0]}-${token.repeat(6)}`;
+      const phase = state + '_' + boundary;
+      const preserved = await resetFreshV1();
+      await stageV2Kit();
+      const request = firstRequest(operationId);
+      await interruptDurableAdmission(request, phase);
+      const beforeRecovery = await retainedEvidenceSnapshot();
+      assert.ok(beforeRecovery, phase + ' must retain first-admission evidence');
+      await assertRetainedOperation(operationId);
+      assert.equal(await fs.lstat(V2_ROOT).then((stat) => stat.isDirectory() && !stat.isSymbolicLink()).catch(() => false), true,
+        phase + ' occurs only after verified NOREPLACE promotion');
+
+      const recoveryRequest = { operation: GATE_C_FIRST_V2_ADMISSION_OPERATIONS.recover, operationId,
+        targetIdentity: request.targetIdentity, sshUser: request.sshUser };
+      const recovered = invokeFirst(recoveryRequest);
+      assertStatus(recovered, 0, 'post-NOREPLACE journal recovery (' + phase + ')');
+      assert.equal(['committed_after_interruption', 'already_admitted'].includes(recovered.response.state), true, resultDiagnostic(recovered));
+      const afterRecovery = await retainedEvidenceSnapshot();
+      assertEvidenceBytesRetained(beforeRecovery, afterRecovery, phase);
+      await assertRetainedOperation(operationId);
+      await assertCommittedAdmissionReceipt(operationId);
+
+      const repeat = invokeFirst(recoveryRequest);
+      assertStatus(repeat, 0, 'repeated post-NOREPLACE recovery (' + phase + ')');
+      assert.equal(repeat.response.state, 'already_admitted', resultDiagnostic(repeat));
+      await assertCommittedAdmissionReceipt(operationId);
+      await assertGuardedStageAcceptsEvidence(request, phase);
+      await assertPreserved(preserved);
+    }
+  }
+});
+
+test('interrupted recovery repairs post-NOREPLACE evidence without deleting it', async () => {
+  await compileInterposer();
+  const preserved = await resetFreshV1();
+  await stageV2Kit();
+  const request = firstRequest('bfa_a1a1a1a1-a1a1-4a1a-8a1a-a1a1a1a1a1a1');
+  await interruptDurableAdmission(request, 'journal_promoted_after_replace');
+  const beforeRecovery = await retainedEvidenceSnapshot();
+  assert.ok(beforeRecovery, 'post-promoted interruption must retain evidence');
+  const recoveryRequest = { operation: GATE_C_FIRST_V2_ADMISSION_OPERATIONS.recover, operationId: request.operationId,
+    targetIdentity: request.targetIdentity, sshUser: request.sshUser };
+  await interruptDurableRecovery(recoveryRequest, 'journal_committed_after_replace');
+  const afterInterruptedRecovery = await retainedEvidenceSnapshot();
+  assertEvidenceBytesRetained(beforeRecovery, afterInterruptedRecovery, 'interrupted recovery');
+  await assertRetainedOperation(request.operationId);
+
+  const recovered = invokeFirst(recoveryRequest);
+  assertStatus(recovered, 0, 'recovery after an interrupted recovery');
+  assert.equal(recovered.response.state, 'already_admitted', resultDiagnostic(recovered));
+  await assertCommittedAdmissionReceipt(request.operationId);
+  const repeat = invokeFirst(recoveryRequest);
+  assertStatus(repeat, 0, 'repeat after interrupted recovery');
+  assert.equal(repeat.response.state, 'already_admitted', resultDiagnostic(repeat));
+  await assertGuardedStageAcceptsEvidence(request, 'interrupted_recovery');
+  await assertPreserved(preserved);
+});
+
+test('recovery rejects v1 manifest whitespace drift before mutating a real pending operation', async () => {
+  await compileInterposer();
+  await resetFreshV1();
+  await stageV2Kit();
+  const request = firstRequest('bfa_a2a2a2a2-a2a2-4a2a-8a2a-a2a2a2a2a2a2');
+  // The complete private operation is deliberately stopped before its public
+  // rename so this regression proves digest failure precedes publication too.
+  await interruptDurableAdmission(request, 'operation_before_publish');
+  const before = await retainedEvidenceSnapshot();
+  assert.ok(before, 'pending private operation must retain evidence');
+  await assertRetainedOperation(request.operationId, { staged: true });
+  const manifestPath = path.join(V1_ROOT, 'bootstrap-kit-manifest.json');
+  const original = await fs.readFile(manifestPath);
+  const whitespaceOnly = Buffer.concat([original, Buffer.from(' \n', 'utf8')]);
+  assert.deepEqual(JSON.parse(whitespaceOnly.toString('utf8')), JSON.parse(original.toString('utf8')));
+  await fs.writeFile(manifestPath, whitespaceOnly);
+
+  const recoveryRequest = { operation: GATE_C_FIRST_V2_ADMISSION_OPERATIONS.recover, operationId: request.operationId,
+    targetIdentity: request.targetIdentity, sshUser: request.sshUser };
+  const blocked = invokeFirst(recoveryRequest);
+  assertStatus(blocked, 1, 'whitespace-drift recovery refusal');
+  assert.equal(blocked.response.code, 'first_admission_v1_invalid', resultDiagnostic(blocked));
+  assert.deepEqual(await retainedEvidenceSnapshot(), before,
+    'v1 manifest digest failure must leave pending evidence byte-for-byte unchanged');
+
+  // Restore only the exact immutable fixture bytes; no evidence or state is
+  // repaired manually before the normal bound recovery is allowed to proceed.
+  await fs.writeFile(manifestPath, original);
+  const recovered = invokeFirst(recoveryRequest);
+  assertStatus(recovered, 0, 'recovery after exact v1 manifest restore');
+  assert.equal(recovered.response.state, 'aborted_before_promotion', resultDiagnostic(recovered));
+  await assertRetainedOperation(request.operationId);
 });
 
 test('first-admission durable write faults retain only bounded evidence and recover only a complete intent', async () => {
