@@ -454,36 +454,124 @@ async function syncDirectory(directory) {
   const handle = await fs.open(directory, 'r').catch(() => fail('first_admission_journal_failed'));
   try { await handle.sync(); } finally { await handle.close().catch(() => {}); }
 }
-async function writeNewFile(directory, name, contents) {
-  const target = path.join(directory, name);
-  const temporary = path.join(directory, `.${name}-${crypto.randomUUID()}.tmp`);
-  const handle = await fs.open(temporary, 'wx', 0o600).catch(() => fail('first_admission_journal_failed'));
-  try {
-    await handle.writeFile(contents);
-    await handle.chown(0, 0);
-    await handle.chmod(0o600);
-    await handle.sync();
-  } finally { await handle.close().catch(() => {}); }
-  try {
-    await fs.link(temporary, target);
-    await fs.unlink(temporary);
-    await syncDirectory(directory);
-  } catch {
-    await fs.unlink(temporary).catch(() => {});
-    fail('first_admission_operation_conflict');
+// Durable-write receipts are intentionally retained rather than treated as
+// disposable dotfiles. A power loss can occur after a temporary inode has
+// been created, after its data is synced, after it has been linked into place,
+// or while a later journal replacement is being published. These exact,
+// operation-local names are the only non-final children that readers accept.
+// They are not a general "ignore .tmp" rule.
+const JOURNAL_STATES = Object.freeze(['preparing', 'prepared', 'promoted', 'committed', 'aborted_before_promotion']);
+const JOURNAL_STATE_SET = new Set(JOURNAL_STATES);
+const JOURNAL_STATE_ORDER = Object.freeze(Object.fromEntries(JOURNAL_STATES.map((state, index) => [state, index])));
+const JOURNAL_TEMPORARY_GENERATIONS = 8;
+const INTENT_TEMPORARY_NAME = '.intent.json-intent.tmp';
+function journalTemporaryName(state, generation) {
+  if (!JOURNAL_STATE_SET.has(state) || !Number.isInteger(generation) || generation < 0 || generation >= JOURNAL_TEMPORARY_GENERATIONS) {
+    fail('first_admission_journal_failed');
   }
+  return `.journal.json-${state}-${generation}.tmp`;
 }
-async function replaceFile(directory, name, contents) {
+function journalTemporaryNames(state) {
+  return Array.from({ length: JOURNAL_TEMPORARY_GENERATIONS }, (_, generation) => journalTemporaryName(state, generation));
+}
+function temporaryDescriptor(name) {
+  if (name === INTENT_TEMPORARY_NAME) return { kind: 'intent', state: null, generation: 0 };
+  const match = /^\.journal\.json-(preparing|prepared|promoted|committed|aborted_before_promotion)-([0-7])\.tmp$/.exec(name);
+  if (!match) return null;
+  return { kind: 'journal', state: match[1], generation: Number(match[2]) };
+}
+function operationStagingName(operationId) { return `.${operationId}.creating`; }
+function canonicalBytes(value) { return Buffer.from(`${JSON.stringify(value)}\n`, 'utf8'); }
+function isPrefix(bytes, complete) {
+  return bytes.length <= complete.length && complete.subarray(0, bytes.length).equals(bytes);
+}
+function journalTimestamp(intent, state) {
+  if (!JOURNAL_STATE_SET.has(state)) fail('first_admission_state_invalid');
+  const created = Date.parse(intent.createdAt);
+  const timestamp = new Date(created + JOURNAL_STATE_ORDER[state]).toISOString();
+  if (!validTimestamp(timestamp)) fail('first_admission_state_invalid');
+  return timestamp;
+}
+async function durableTemporary(directory, names, contents) {
+  for (const name of names) {
+    const temporary = path.join(directory, name);
+    const existing = await fs.lstat(temporary).catch((error) => error?.code === 'ENOENT' ? null : fail('first_admission_journal_failed'));
+    if (!existing) {
+      const handle = await fs.open(temporary, 'wx', 0o600).catch(() => fail('first_admission_journal_failed'));
+      try {
+        await handle.writeFile(contents);
+        await handle.chown(0, 0);
+        await handle.chmod(0o600);
+        await handle.sync();
+      } catch (error) {
+        if (error instanceof GateError) throw error;
+        fail('first_admission_journal_failed');
+      } finally { await handle.close().catch(() => {}); }
+      await syncDirectory(directory);
+      return { name, temporary };
+    }
+    if (!existing.isFile() || existing.isSymbolicLink() || !ownerIsRoot(existing) || modeOf(existing) !== 0o600
+      || existing.nlink !== 1 || existing.size > 64 * 1024) fail('first_admission_recovery_required');
+    const bytes = await fs.readFile(temporary).catch(() => fail('first_admission_recovery_required'));
+    if (bytes.length !== existing.size || !isPrefix(bytes, contents)) fail('first_admission_recovery_required');
+    if (bytes.equals(contents)) {
+      const handle = await fs.open(temporary, 'r').catch(() => fail('first_admission_recovery_required'));
+      try { await handle.sync(); } finally { await handle.close().catch(() => {}); }
+      await syncDirectory(directory);
+      return { name, temporary };
+    }
+    // A short, authenticated prefix is immutable evidence of an interrupted
+    // attempt. Keep it and use the next bounded generation for recovery.
+  }
+  fail('first_admission_recovery_required');
+}
+async function writeNewFile(directory, name, contents, temporaryNames) {
   const target = path.join(directory, name);
-  const temporary = path.join(directory, `.${name}-${crypto.randomUUID()}.tmp`);
-  const handle = await fs.open(temporary, 'wx', 0o600).catch(() => fail('first_admission_journal_failed'));
-  try {
-    await handle.writeFile(contents);
-    await handle.chown(0, 0);
-    await handle.chmod(0o600);
-    await handle.sync();
-  } finally { await handle.close().catch(() => {}); }
+  const { temporary } = await durableTemporary(directory, temporaryNames, contents);
+  await fs.link(temporary, target).catch(() => fail('first_admission_operation_conflict'));
+  // Keep both hard links as a bounded, validated publication receipt. There
+  // is deliberately no best-effort unlink whose interruption could strand an
+  // otherwise authenticated operation.
+  await syncDirectory(directory);
+}
+async function retainCurrentJournal(directory, journal) {
+  if (!journal || !JOURNAL_STATE_SET.has(journal.state)) fail('first_admission_recovery_required');
+  const target = path.join(directory, 'journal.json');
+  const stat = await fs.lstat(target).catch(() => fail('first_admission_recovery_required'));
+  const expected = canonicalBytes(journal);
+  if (!stat.isFile() || stat.isSymbolicLink() || !ownerIsRoot(stat) || modeOf(stat) !== 0o600
+    || ![1, 2].includes(stat.nlink) || stat.size !== expected.length) fail('first_admission_recovery_required');
+  const bytes = await fs.readFile(target).catch(() => fail('first_admission_recovery_required'));
+  if (!bytes.equals(expected)) fail('first_admission_recovery_required');
+  if (stat.nlink === 2) return;
+  // A prior rename may have reached journal.json immediately before a crash,
+  // before its receipt hard link was created. Preserve that current state
+  // before replacing it; no valid evidence is ever unlinked by recovery.
+  for (const name of journalTemporaryNames(journal.state)) {
+    const receipt = path.join(directory, name);
+    const existing = await fs.lstat(receipt).catch((error) => error?.code === 'ENOENT' ? null : fail('first_admission_recovery_required'));
+    if (existing) {
+      if (!existing.isFile() || existing.isSymbolicLink() || !ownerIsRoot(existing) || modeOf(existing) !== 0o600
+        || existing.nlink !== 1 || existing.size > expected.length) fail('first_admission_recovery_required');
+      const observed = await fs.readFile(receipt).catch(() => fail('first_admission_recovery_required'));
+      if (observed.length !== existing.size || !isPrefix(observed, expected)) fail('first_admission_recovery_required');
+      continue;
+    }
+    await fs.link(target, receipt).catch(() => fail('first_admission_journal_failed'));
+    await syncDirectory(directory);
+    return;
+  }
+  fail('first_admission_recovery_required');
+}
+async function replaceFile(directory, name, contents, state, previousJournal) {
+  const target = path.join(directory, name);
+  await retainCurrentJournal(directory, previousJournal);
+  const { temporary } = await durableTemporary(directory, journalTemporaryNames(state), contents);
   await fs.rename(temporary, target).catch(() => fail('first_admission_journal_failed'));
+  await syncDirectory(directory);
+  // Re-link the newly current journal under its bounded receipt name. Prior
+  // receipts remain hard-linked after their current journal is replaced.
+  await fs.link(target, temporary).catch(() => fail('first_admission_journal_failed'));
   await syncDirectory(directory);
 }
 function makeIntent(request, v1, anchors, installed, user, createdAt) {
@@ -512,8 +600,8 @@ function makeIntent(request, v1, anchors, installed, user, createdAt) {
     createdAt,
   };
 }
-function journalFromIntent(intent, state, updatedAt = intent.createdAt) {
-  return { ...intent, state, updatedAt };
+function journalFromIntent(intent, state) {
+  return { ...intent, state, updatedAt: journalTimestamp(intent, state) };
 }
 const INTENT_KEYS = Object.freeze([
   'contract', 'createdAt', 'expectedServerReleaseId', 'initialV2State', 'installedServerManifestSHA256', 'operationId', 'replacementKitBytes', 'replacementKitSHA256',
@@ -539,7 +627,7 @@ function validIntent(value, expectedId = null) {
 }
 function validJournal(value, expectedId = null) {
   return sameKeys(value, JOURNAL_KEYS) && validIntentFields(value, expectedId)
-    && ['preparing', 'prepared', 'promoted', 'committed', 'aborted_before_promotion'].includes(value.state)
+    && JOURNAL_STATE_SET.has(value.state)
     && validTimestamp(value.updatedAt) && Date.parse(value.updatedAt) >= Date.parse(value.createdAt);
 }
 function sameIntent(intent, journal) {
@@ -549,34 +637,95 @@ async function readJsonFile(directory, name, validator, operationId, code = 'fir
   const file = path.join(directory, name);
   const stat = await fs.lstat(file).catch((error) => error?.code === 'ENOENT' ? null : fail(code));
   if (!stat) return null;
-  if (!stat.isFile() || stat.isSymbolicLink() || !ownerIsRoot(stat) || modeOf(stat) !== 0o600 || stat.nlink !== 1 || stat.size < 2 || stat.size > 64 * 1024) fail(code);
+  if (!stat.isFile() || stat.isSymbolicLink() || !ownerIsRoot(stat) || modeOf(stat) !== 0o600
+    || ![1, 2].includes(stat.nlink) || stat.size < 2 || stat.size > 64 * 1024) fail(code);
   let bytes;
   let value;
   try { bytes = await fs.readFile(file); value = JSON.parse(bytes.toString('utf8')); } catch { fail(code); }
-  if (!validator(value, operationId) || !bytes.equals(Buffer.from(`${JSON.stringify(value)}\n`, 'utf8'))) fail(code);
-  return value;
+  if (bytes.length !== stat.size || !validator(value, operationId) || !bytes.equals(canonicalBytes(value))) fail(code);
+  return { value, stat, bytes };
 }
-async function readOperation(operationId) {
-  const directory = path.join(FIRST_ADMISSIONS, operationId);
-  const stat = await fs.lstat(directory).catch((error) => error?.code === 'ENOENT' ? null : fail('first_admission_recovery_required'));
-  if (!stat) return null;
+function sameInode(left, right) {
+  return left.dev === right.dev && left.ino === right.ino;
+}
+async function readTemporary(directory, name, descriptor) {
+  const file = path.join(directory, name);
+  const stat = await fs.lstat(file).catch(() => fail('first_admission_recovery_required'));
+  if (!stat.isFile() || stat.isSymbolicLink() || !ownerIsRoot(stat) || modeOf(stat) !== 0o600
+    || ![1, 2].includes(stat.nlink) || stat.size > 64 * 1024) fail('first_admission_recovery_required');
+  const bytes = await fs.readFile(file).catch(() => fail('first_admission_recovery_required'));
+  if (bytes.length !== stat.size) fail('first_admission_recovery_required');
+  return { name, descriptor, stat, bytes };
+}
+async function readOperationDirectory(directory, operationId, { staged = false } = {}) {
+  const stat = await fs.lstat(directory).catch(() => fail('first_admission_recovery_required'));
   if (!stat.isDirectory() || stat.isSymbolicLink() || !ownerIsRoot(stat) || modeOf(stat) !== 0o700) fail('first_admission_recovery_required');
   const entries = await fs.readdir(directory, { withFileTypes: true }).catch(() => fail('first_admission_recovery_required'));
+  if (entries.length > 44) fail('first_admission_recovery_required');
+  const temporaries = [];
   for (const item of entries) {
     if (item.isSymbolicLink()) fail('first_admission_recovery_required');
-    if (!['intent.json', 'journal.json', 'incoming.tar', 'candidate'].includes(item.name)) fail('first_admission_recovery_required');
+    if (['intent.json', 'journal.json', 'incoming.tar', 'candidate'].includes(item.name)) continue;
+    const descriptor = temporaryDescriptor(item.name);
+    if (!descriptor) fail('first_admission_recovery_required');
+    temporaries.push(await readTemporary(directory, item.name, descriptor));
   }
-  const intent = await readJsonFile(directory, 'intent.json', validIntent, operationId);
-  const journal = await readJsonFile(directory, 'journal.json', validJournal, operationId);
-  if (!intent) fail('first_admission_recovery_required');
+  const intentFile = await readJsonFile(directory, 'intent.json', validIntent, operationId);
+  if (!intentFile) fail('first_admission_recovery_required');
+  const intent = intentFile.value;
+  const intentTemporaries = temporaries.filter((temporary) => temporary.descriptor.kind === 'intent');
+  if (intentTemporaries.length > 1) fail('first_admission_recovery_required');
+  if (intentTemporaries.length === 1) {
+    const temporary = intentTemporaries[0];
+    if (intentFile.stat.nlink !== 2 || temporary.stat.nlink !== 2 || !sameInode(intentFile.stat, temporary.stat)
+      || !temporary.bytes.equals(intentFile.bytes)) fail('first_admission_recovery_required');
+  } else if (intentFile.stat.nlink !== 1) fail('first_admission_recovery_required');
+
+  const journalFile = await readJsonFile(directory, 'journal.json', validJournal, operationId);
+  const journal = journalFile?.value || null;
   if (journal && !sameIntent(intent, journal)) fail('first_admission_recovery_required');
-  for (const name of ['incoming.tar']) {
-    const item = await fs.lstat(path.join(directory, name)).catch((error) => error?.code === 'ENOENT' ? null : fail('first_admission_recovery_required'));
-    if (item && (!item.isFile() || item.isSymbolicLink() || !ownerIsRoot(item) || modeOf(item) !== 0o600 || item.nlink !== 1)) fail('first_admission_recovery_required');
+  const journalTemporaries = temporaries.filter((temporary) => temporary.descriptor.kind === 'journal');
+  let currentJournalReceipt = null;
+  for (const temporary of journalTemporaries) {
+    const expected = canonicalBytes(journalFromIntent(intent, temporary.descriptor.state));
+    if (!isPrefix(temporary.bytes, expected)) fail('first_admission_recovery_required');
+    const current = Boolean(journal && journal.state === temporary.descriptor.state);
+    if (temporary.stat.nlink === 2) {
+      if (!current || currentJournalReceipt || !journalFile || journalFile.stat.nlink !== 2
+        || !sameInode(journalFile.stat, temporary.stat) || !temporary.bytes.equals(expected)
+        || !journalFile.bytes.equals(expected)) fail('first_admission_recovery_required');
+      currentJournalReceipt = temporary;
+    } else if (temporary.stat.nlink !== 1 || (current && temporary.bytes.equals(expected))) {
+      // A completed current-state receipt must be paired with journal.json.
+      // Only a strict prefix can be a retained interrupted retry generation.
+      fail('first_admission_recovery_required');
+    }
+    // A one-link strict prefix is a retained interrupted generation. It is
+    // accepted only because the bounded name, owner/mode/link count, and exact
+    // intent-bound byte prefix all verify.
   }
+  if (journalFile && ((journalFile.stat.nlink === 2 && !currentJournalReceipt)
+    || (journalFile.stat.nlink === 1 && currentJournalReceipt))) fail('first_admission_recovery_required');
+
+  const incoming = await fs.lstat(path.join(directory, 'incoming.tar')).catch((error) => error?.code === 'ENOENT' ? null : fail('first_admission_recovery_required'));
+  if (incoming && (!incoming.isFile() || incoming.isSymbolicLink() || !ownerIsRoot(incoming) || modeOf(incoming) !== 0o600
+    || incoming.nlink !== 1 || incoming.size < 0 || incoming.size > MAX_KIT_BYTES)) fail('first_admission_recovery_required');
   const candidate = await fs.lstat(path.join(directory, 'candidate')).catch((error) => error?.code === 'ENOENT' ? null : fail('first_admission_recovery_required'));
   if (candidate && (!candidate.isDirectory() || candidate.isSymbolicLink() || !ownerIsRoot(candidate) || modeOf(candidate) !== 0o700)) fail('first_admission_recovery_required');
-  return { directory, intent, journal };
+  return { directory, intent, journal, staged };
+}
+async function readOperation(operationId, { allowStaged = false } = {}) {
+  const directory = path.join(FIRST_ADMISSIONS, operationId);
+  const staging = path.join(FIRST_ADMISSIONS, operationStagingName(operationId));
+  const [finalStat, stagingStat] = await Promise.all([
+    fs.lstat(directory).catch((error) => error?.code === 'ENOENT' ? null : fail('first_admission_recovery_required')),
+    fs.lstat(staging).catch((error) => error?.code === 'ENOENT' ? null : fail('first_admission_recovery_required')),
+  ]);
+  if (finalStat && stagingStat) fail('first_admission_recovery_required');
+  if (finalStat) return readOperationDirectory(directory, operationId);
+  if (!stagingStat) return null;
+  if (!allowStaged) fail('first_admission_recovery_required');
+  return readOperationDirectory(staging, operationId, { staged: true });
 }
 async function allOperations() {
   const root = await fs.lstat(FIRST_ADMISSIONS).catch((error) => error?.code === 'ENOENT' ? null : fail('first_admission_recovery_required'));
@@ -586,6 +735,9 @@ async function allOperations() {
   if (entries.length > 128) fail('first_admission_recovery_required');
   const records = [];
   for (const item of entries) {
+    // A .bfa_<id>.creating directory has not crossed the authenticated
+    // publication boundary. It is intentionally visible only to recovery of
+    // that exact ID, never to a new admission or an upgrade helper.
     if (!item.isDirectory() || item.isSymbolicLink() || !validId(item.name)) fail('first_admission_recovery_required');
     records.push(await readOperation(item.name));
   }
@@ -615,9 +767,11 @@ async function assertNoOtherFirstAdmissions(operationId) {
   if (!root) return;
   if (!root.isDirectory() || root.isSymbolicLink() || !ownerIsRoot(root) || modeOf(root) !== 0o700) fail('first_admission_recovery_required');
   const entries = await fs.readdir(FIRST_ADMISSIONS, { withFileTypes: true }).catch(() => fail('first_admission_recovery_required'));
+  const ownStaging = operationStagingName(operationId);
   for (const item of entries) {
-    if (!item.isDirectory() || item.isSymbolicLink() || !validId(item.name)) fail('first_admission_recovery_required');
-    if (item.name === operationId) continue;
+    if (!item.isDirectory() || item.isSymbolicLink()) fail('first_admission_recovery_required');
+    if (item.name === operationId || item.name === ownStaging) continue;
+    if (!validId(item.name)) fail('first_admission_recovery_required');
     const record = await readOperation(item.name);
     if (!record?.journal || !['committed', 'aborted_before_promotion'].includes(record.journal.state)) {
       fail('first_admission_recovery_required');
@@ -627,18 +781,39 @@ async function assertNoOtherFirstAdmissions(operationId) {
 }
 async function createOperation(intent) {
   const directory = path.join(FIRST_ADMISSIONS, intent.operationId);
-  await fs.mkdir(directory, { mode: 0o700 }).catch(() => fail('first_admission_operation_conflict'));
-  await fs.chown(directory, 0, 0).catch(() => fail('first_admission_journal_failed'));
-  await fs.chmod(directory, 0o700).catch(() => fail('first_admission_journal_failed'));
+  const staging = path.join(FIRST_ADMISSIONS, operationStagingName(intent.operationId));
+  const existing = await fs.lstat(directory).catch((error) => error?.code === 'ENOENT' ? null : fail('first_admission_journal_failed'));
+  if (existing) fail('first_admission_operation_conflict');
+  await fs.mkdir(staging, { mode: 0o700 }).catch(() => fail('first_admission_operation_conflict'));
+  await fs.chown(staging, 0, 0).catch(() => fail('first_admission_journal_failed'));
+  await fs.chmod(staging, 0o700).catch(() => fail('first_admission_journal_failed'));
   await syncDirectory(FIRST_ADMISSIONS);
-  await writeNewFile(directory, 'intent.json', `${JSON.stringify(intent)}\n`);
+  await writeNewFile(staging, 'intent.json', canonicalBytes(intent), [INTENT_TEMPORARY_NAME]);
   const journal = journalFromIntent(intent, 'preparing');
-  await writeNewFile(directory, 'journal.json', `${JSON.stringify(journal)}\n`);
-  return { directory, intent, journal };
+  await writeNewFile(staging, 'journal.json', canonicalBytes(journal), journalTemporaryNames('preparing'));
+  const finalBeforePublish = await fs.lstat(directory).catch((error) => error?.code === 'ENOENT' ? null : fail('first_admission_journal_failed'));
+  if (finalBeforePublish) fail('first_admission_operation_conflict');
+  await fs.rename(staging, directory).catch(() => fail('first_admission_journal_failed'));
+  await syncDirectory(FIRST_ADMISSIONS);
+  return { directory, intent, journal, staged: false };
+}
+async function publishStagedOperation(record) {
+  if (!record?.staged) return record;
+  const directory = path.join(FIRST_ADMISSIONS, record.intent.operationId);
+  const existing = await fs.lstat(directory).catch((error) => error?.code === 'ENOENT' ? null : fail('first_admission_recovery_required'));
+  if (existing) fail('first_admission_recovery_required');
+  await fs.rename(record.directory, directory).catch(() => fail('first_admission_recovery_required'));
+  await syncDirectory(FIRST_ADMISSIONS).catch(() => fail('first_admission_recovery_required'));
+  record.directory = directory;
+  record.staged = false;
+  return record;
 }
 async function transition(record, state) {
-  const updated = { ...record.journal, state, updatedAt: new Date(Math.max(Date.now(), Date.parse(record.journal.updatedAt) + 1)).toISOString() };
-  await replaceFile(record.directory, 'journal.json', `${JSON.stringify(updated)}\n`);
+  if (!record?.journal || !JOURNAL_STATE_SET.has(state) || JOURNAL_STATE_ORDER[state] <= JOURNAL_STATE_ORDER[record.journal.state]) {
+    fail('first_admission_state_invalid');
+  }
+  const updated = journalFromIntent(record.intent, state);
+  await replaceFile(record.directory, 'journal.json', canonicalBytes(updated), state, record.journal);
   record.journal = updated;
   return updated;
 }
@@ -1081,7 +1256,7 @@ async function recover(operationId, targetIdentity, sshUser) {
   // the requested authenticated account; it never trusts a caller-supplied
   // account name alone.
   const caller = sudoIdentity(sshUser);
-  const record = await readOperation(operationId);
+  const record = await readOperation(operationId, { allowStaged: true });
   if (!record) {
     if (await optionalV2()) fail('first_admission_state_ambiguous');
     return shortRecoveryResponse(operationId, targetIdentity, sshUser, 'no_recovery_required');
@@ -1105,6 +1280,10 @@ async function recover(operationId, targetIdentity, sshUser) {
     expectedReleaseId: record.intent.v1BootstrapReleaseId, expectedAnchorFingerprint: record.intent.v1TrustAnchorSHA256, label: 'v1',
   });
   if (anchors.fingerprint !== record.intent.v1TrustAnchorSHA256) fail('first_admission_trust_anchor_mismatch');
+  // A complete intent may have survived before its staging directory crossed
+  // into the public operation name. It is still bound to this exact caller,
+  // target, v1 baseline, and installed release before recovery publishes it.
+  await publishStagedOperation(record);
   const v2 = await optionalV2();
   if (!record.journal) {
     if (v2) {
@@ -1112,13 +1291,13 @@ async function recover(operationId, targetIdentity, sshUser) {
         expectedMarker: record.intent.replacementKitSHA256, expectedReleaseId: record.intent.replacementReleaseId,
         expectedAnchorFingerprint: record.intent.v1TrustAnchorSHA256, label: 'v2' });
       if (!found || found.manifestSHA256 !== SUPPORTED_V2_KIT_MANIFEST_SHA256) fail('first_admission_recovery_required');
-      record.journal = journalFromIntent(record.intent, 'promoted', new Date(Math.max(Date.now(), Date.parse(record.intent.createdAt))).toISOString());
-      await writeNewFile(record.directory, 'journal.json', `${JSON.stringify(record.journal)}\n`);
+      record.journal = journalFromIntent(record.intent, 'promoted');
+      await writeNewFile(record.directory, 'journal.json', canonicalBytes(record.journal), journalTemporaryNames('promoted'));
       record.journal = await transition(record, 'committed');
       return responseBase(record.journal, 'committed_after_interruption');
     }
-    record.journal = journalFromIntent(record.intent, 'aborted_before_promotion', new Date(Math.max(Date.now(), Date.parse(record.intent.createdAt))).toISOString());
-    await writeNewFile(record.directory, 'journal.json', `${JSON.stringify(record.journal)}\n`);
+    record.journal = journalFromIntent(record.intent, 'aborted_before_promotion');
+    await writeNewFile(record.directory, 'journal.json', canonicalBytes(record.journal), journalTemporaryNames('aborted_before_promotion'));
     return shortRecoveryResponse(operationId, targetIdentity, sshUser, 'aborted_before_promotion');
   }
   if (record.journal.state === 'committed') {

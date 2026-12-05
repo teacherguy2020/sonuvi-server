@@ -228,6 +228,11 @@ const FIRST_INTENT_KEYS = Object.freeze([
 const FIRST_JOURNAL_KEYS = Object.freeze([...FIRST_INTENT_KEYS, 'state', 'updatedAt']);
 const firstOperationIdPattern = /^bfa_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const sshUserPattern = /^[A-Za-z0-9_-]{1,64}$/;
+const FIRST_JOURNAL_STATES = Object.freeze(['preparing', 'prepared', 'promoted', 'committed', 'aborted_before_promotion']);
+const FIRST_JOURNAL_STATE_SET = new Set(FIRST_JOURNAL_STATES);
+const FIRST_JOURNAL_STATE_ORDER = Object.freeze(Object.fromEntries(FIRST_JOURNAL_STATES.map((state, index) => [state, index])));
+const FIRST_JOURNAL_TEMPORARY_GENERATIONS = 8;
+const FIRST_INTENT_TEMPORARY_NAME = '.intent.json-intent.tmp';
 
 function failClosed() { throw new Error('bootstrap_recovery_required'); }
 function modeOf(stat) { return stat.mode & 0o7777; }
@@ -443,20 +448,51 @@ function validFirstFields(value, operationId) {
 function validFirstIntent(value, operationId) {
   return sameKeys(value, FIRST_INTENT_KEYS) && validFirstFields(value, operationId);
 }
-function validFirstJournal(value, operationId) {
+function validFirstJournalState(value, operationId, allowedStates = FIRST_JOURNAL_STATE_SET) {
   return sameKeys(value, FIRST_JOURNAL_KEYS) && validFirstFields(value, operationId)
-    && (value.state === 'committed' || value.state === 'aborted_before_promotion')
-    && validTimestamp(value.updatedAt) && Date.parse(value.updatedAt) >= Date.parse(value.createdAt);
+    && allowedStates.has(value.state) && validTimestamp(value.updatedAt) && Date.parse(value.updatedAt) >= Date.parse(value.createdAt);
 }
+function validFirstJournal(value, operationId) {
+  return validFirstJournalState(value, operationId, new Set(['committed', 'aborted_before_promotion']));
+}
+function firstJournalTimestamp(intent, state) {
+  if (!FIRST_JOURNAL_STATE_SET.has(state)) failClosed();
+  const timestamp = new Date(Date.parse(intent.createdAt) + FIRST_JOURNAL_STATE_ORDER[state]).toISOString();
+  if (!validTimestamp(timestamp)) failClosed();
+  return timestamp;
+}
+function firstJournalFromIntent(intent, state) {
+  return { ...intent, state, updatedAt: firstJournalTimestamp(intent, state) };
+}
+function firstTemporaryDescriptor(name) {
+  if (name === FIRST_INTENT_TEMPORARY_NAME) return { kind: 'intent', state: null, generation: 0 };
+  const match = /^\.journal\.json-(preparing|prepared|promoted|committed|aborted_before_promotion)-([0-7])\.tmp$/.exec(name);
+  if (!match || Number(match[2]) >= FIRST_JOURNAL_TEMPORARY_GENERATIONS) return null;
+  return { kind: 'journal', state: match[1], generation: Number(match[2]) };
+}
+function firstCanonicalBytes(value) { return Buffer.from(JSON.stringify(value) + '\n', 'utf8'); }
+function firstPrefix(bytes, complete) {
+  return bytes.length <= complete.length && complete.subarray(0, bytes.length).equals(bytes);
+}
+function sameFirstInode(left, right) { return left.dev === right.dev && left.ino === right.ino; }
 async function firstJsonAt(directory, name, validator, operationId) {
   const candidate = path.join(directory, name);
   const stat = await requiredEntry(candidate, 'file', 0o600);
-  if (stat.nlink !== 1 || stat.size < 2 || stat.size > 64 * 1024) failClosed();
+  if (![1, 2].includes(stat.nlink) || stat.size < 2 || stat.size > 64 * 1024) failClosed();
   let bytes;
   let value;
   try { bytes = await fs.readFile(candidate); value = JSON.parse(bytes.toString('utf8')); } catch { failClosed(); }
-  if (!validator(value, operationId) || !bytes.equals(Buffer.from(JSON.stringify(value) + '\n', 'utf8'))) failClosed();
-  return value;
+  if (bytes.length !== stat.size || !validator(value, operationId) || !bytes.equals(firstCanonicalBytes(value))) failClosed();
+  return { value, stat, bytes };
+}
+async function firstTemporaryAt(directory, name, descriptor) {
+  const candidate = path.join(directory, name);
+  const stat = await requiredEntry(candidate, 'file', 0o600);
+  if (![1, 2].includes(stat.nlink) || stat.size > 64 * 1024) failClosed();
+  let bytes;
+  try { bytes = await fs.readFile(candidate); } catch { failClosed(); }
+  if (bytes.length !== stat.size) failClosed();
+  return { name, descriptor, stat, bytes };
 }
 function sameFirstIntent(intent, journal) {
   return FIRST_INTENT_KEYS.every((key) => intent[key] === journal[key]);
@@ -475,22 +511,55 @@ async function assertFirstV2AdmissionEvidence() {
     await requiredEntry(directory, 'directory', 0o700);
     let children;
     try { children = await fs.readdir(directory, { withFileTypes: true }); } catch { failClosed(); }
+    if (children.length > 44) failClosed();
     const names = new Set();
+    const temporaries = [];
     for (const child of children) {
-      if (child.isSymbolicLink() || !['intent.json', 'journal.json', 'incoming.tar', 'candidate'].includes(child.name) || names.has(child.name)) failClosed();
+      if (child.isSymbolicLink() || names.has(child.name)) failClosed();
       names.add(child.name);
       const item = path.join(directory, child.name);
       if (child.name === 'candidate') {
         await requiredEntry(item, 'directory', 0o700);
-      } else {
-        const stat = await requiredEntry(item, 'file', 0o600);
-        if (stat.nlink !== 1) failClosed();
+        continue;
       }
+      if (['intent.json', 'journal.json', 'incoming.tar'].includes(child.name)) {
+        const stat = await requiredEntry(item, 'file', 0o600);
+        if ((child.name === 'incoming.tar' && stat.nlink !== 1)
+          || (child.name !== 'incoming.tar' && ![1, 2].includes(stat.nlink))) failClosed();
+        continue;
+      }
+      const descriptor = firstTemporaryDescriptor(child.name);
+      if (!descriptor) failClosed();
+      temporaries.push(await firstTemporaryAt(directory, child.name, descriptor));
     }
     if (!names.has('intent.json') || !names.has('journal.json')) failClosed();
-    const intent = await firstJsonAt(directory, 'intent.json', validFirstIntent, entry.name);
-    const journal = await firstJsonAt(directory, 'journal.json', validFirstJournal, entry.name);
-    if (!sameFirstIntent(intent, journal) || (journal.state === 'committed' && names.has('candidate'))) failClosed();
+    const intentFile = await firstJsonAt(directory, 'intent.json', validFirstIntent, entry.name);
+    const intent = intentFile.value;
+    const intentReceipts = temporaries.filter((temporary) => temporary.descriptor.kind === 'intent');
+    if (intentReceipts.length > 1) failClosed();
+    if (intentReceipts.length === 1) {
+      const receipt = intentReceipts[0];
+      if (intentFile.stat.nlink !== 2 || receipt.stat.nlink !== 2 || !sameFirstInode(intentFile.stat, receipt.stat)
+        || !receipt.bytes.equals(intentFile.bytes)) failClosed();
+    } else if (intentFile.stat.nlink !== 1) failClosed();
+
+    const journalFile = await firstJsonAt(directory, 'journal.json', validFirstJournal, entry.name);
+    const journal = journalFile.value;
+    if (!sameFirstIntent(intent, journal)) failClosed();
+    const journalReceipts = temporaries.filter((temporary) => temporary.descriptor.kind === 'journal');
+    let currentReceipt = null;
+    for (const receipt of journalReceipts) {
+      const expected = firstCanonicalBytes(firstJournalFromIntent(intent, receipt.descriptor.state));
+      if (!firstPrefix(receipt.bytes, expected)) failClosed();
+      const current = journal.state === receipt.descriptor.state;
+      if (receipt.stat.nlink === 2) {
+        if (!current || currentReceipt || journalFile.stat.nlink !== 2 || !sameFirstInode(journalFile.stat, receipt.stat)
+          || !receipt.bytes.equals(expected) || !journalFile.bytes.equals(expected)) failClosed();
+        currentReceipt = receipt;
+      } else if (receipt.stat.nlink !== 1 || (current && receipt.bytes.equals(expected))) failClosed();
+    }
+    if ((journalFile.stat.nlink === 2 && !currentReceipt) || (journalFile.stat.nlink === 1 && currentReceipt)) failClosed();
+    if (journal.state === 'committed' && names.has('candidate')) failClosed();
     records.push({ directory, intent, journal });
   }
   records.sort((left, right) => Date.parse(left.intent.createdAt) - Date.parse(right.intent.createdAt));

@@ -140,3 +140,44 @@ test('guard rejects an ambiguous first-v2 receipt before a replaceable helper lo
   assert.match(rejected.stdout, /bootstrap_recovery_required/);
   assert.equal(rejected.stdout.includes('helper-ran'), false);
 });
+
+test('guard refuses a pending first-admission journal before a replaceable helper loads', async (t) => {
+  const value = await fixture(t);
+  const journalPath = path.join(value.operationRoot, 'journal.json');
+  const journal = JSON.parse(await fs.readFile(journalPath, 'utf8'));
+  journal.state = 'prepared';
+  journal.updatedAt = new Date(Date.parse(NOW) + 1).toISOString();
+  await fs.writeFile(journalPath, JSON.stringify(journal) + '\n', { mode: 0o600 });
+  const rejected = invoke(value.root, value.helper);
+  assert.equal(rejected.status, 1);
+  assert.match(rejected.stdout, /bootstrap_recovery_required/);
+  assert.equal(rejected.stdout.includes('helper-ran'), false);
+});
+
+test('guard accepts only linked, exact retained first-admission receipts and rejects a detached lineage copy', async (t) => {
+  const acceptedFixture = await fixture(t);
+  const acceptedJournalPath = path.join(acceptedFixture.operationRoot, 'journal.json');
+  const acceptedJournal = JSON.parse(await fs.readFile(acceptedJournalPath, 'utf8'));
+  acceptedJournal.updatedAt = new Date(Date.parse(NOW) + 3).toISOString();
+  await fs.writeFile(acceptedJournalPath, JSON.stringify(acceptedJournal) + '\n', { mode: 0o600 });
+  // These are the immutable receipts retained when later state replacements
+  // unlink journal.json itself; only the final committed receipt is paired.
+  for (const [state, offset] of [['preparing', 0], ['prepared', 1], ['promoted', 2]]) {
+    const receipt = { ...acceptedJournal, state, updatedAt: new Date(Date.parse(NOW) + offset).toISOString() };
+    await fs.writeFile(path.join(acceptedFixture.operationRoot, '.journal.json-' + state + '-0.tmp'), JSON.stringify(receipt) + '\n', { mode: 0o600 });
+  }
+  await fs.link(path.join(acceptedFixture.operationRoot, 'intent.json'), path.join(acceptedFixture.operationRoot, '.intent.json-intent.tmp'));
+  await fs.link(acceptedJournalPath, path.join(acceptedFixture.operationRoot, '.journal.json-committed-0.tmp'));
+  const accepted = invoke(acceptedFixture.root, acceptedFixture.helper);
+  assert.equal(accepted.status, 0, accepted.stderr);
+  assert.equal(accepted.stdout, 'helper-ran\n');
+
+  const tamperedFixture = await fixture(t);
+  const detached = path.join(tamperedFixture.operationRoot, '.journal.json-committed-0.tmp');
+  await fs.copyFile(path.join(tamperedFixture.operationRoot, 'journal.json'), detached);
+  await fs.chmod(detached, 0o600);
+  const rejected = invoke(tamperedFixture.root, tamperedFixture.helper);
+  assert.equal(rejected.status, 1);
+  assert.match(rejected.stdout, /bootstrap_recovery_required/);
+  assert.equal(rejected.stdout.includes('helper-ran'), false);
+});

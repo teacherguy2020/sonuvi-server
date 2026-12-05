@@ -26,8 +26,8 @@ The client-delivered capsule is:
 ~~~text
 scripts/sonuvi-sftp-bootstrap-admit-v2.sh
 contract: sonuvi.gate-c-first-v2-bootstrap-admission.v1
-SHA-256: 265132f73cd26bc6773fec8f1857ab647d128f11d1af6dd22378b3c5e50d6606
-bytes: 71563
+SHA-256: eee54a036415d224568c337a1327d6521c32d5e6e22313356e0bfec6deb57d59
+bytes: 83318
 ~~~
 
 It is outside the signed Server kit. The signed v1/v2 archives, release
@@ -130,12 +130,43 @@ root-only storage, then extracted with a fixed no-link/no-traversal exact
 inventory. Its v2 manifest, marker, release, signer, and semantic trust-anchor
 continuity are verified before promotion.
 
-Each operation persists root-owned mode-0600 intent.json and journal.json
-inside:
+Each published operation persists root-owned mode-0600 `intent.json` and
+`journal.json` inside:
 
 ~~~text
 /var/lib/sonuvi-bootstrap/bootstrap-kit-first-v2-admissions/bfa_<UUID>/
 ~~~
+
+Creation first uses the bounded private sibling
+`.bfa_<UUID>.creating`; it is renamed to `bfa_<UUID>` only after an exact,
+root-owned intent and preparing journal have both been durably written. A
+recovery for that exact ID may publish this staging directory only after it
+re-verifies the recorded target, SSH account/UID/GID, installed release, v1
+kit, and trust anchor.
+
+Every durable JSON write retains a narrowly allowlisted receipt rather than
+silently ignoring arbitrary dotfiles:
+
+~~~text
+.intent.json-intent.tmp
+.journal.json-(preparing|prepared|promoted|committed|aborted_before_promotion)-[0-7].tmp
+~~~
+
+A receipt must be root-owned regular mode-0600 data with one or two links and
+an exact canonical intent-bound JSON byte sequence (or a strict prefix of the
+new deterministic journal sequence). A two-link receipt must be the same inode
+as its final file; unexpected names, types, ownership, modes, links, payloads,
+or detached completed current-journal copies fail closed. Prior state receipts
+are deliberately retained when `journal.json` is replaced; recovery never
+unlinks or removes evidence.
+
+A complete authenticated intent with an absent or bounded partial journal is
+recoverable from root-owned evidence without reopening SFTP. An incomplete, malformed, or
+unauthenticated intent is not an authorization proof: it returns `first_admission_recovery_required`, leaves every observed
+byte in place, and blocks admission/guarded helpers. The supported automatic
+boundary ends there; retain the evidence for reviewed operator investigation
+rather than deleting it, inventing a binding, or treating a missing v2 tree as
+permission to retry.
 
 The evidence includes explicit original v1 identity and the fixed
 initialV2State=absent lineage field. It contains no previous-v2 field and is not consumed by the
@@ -150,13 +181,14 @@ retained evidence.
 
 Recovery is operation-bound and reads durable root-owned evidence rather than
 reopening a mutable SFTP archive; it remains usable after a client removes a
-staged file following a lost reply. It records a terminal
-aborted_before_promotion result only while v2 remains absent, or commits a
-verified candidate-active result after promotion. Malformed, incomplete, or
-ambiguous durable state blocks normal helpers rather than reopening admission.
-A repeat request with the same exact bindings returns already_admitted only
-after the current target/account, installed signed v1 release manifest, root
-v2 tree, and retained v1 evidence re-verify.
+staged file following a lost reply. A complete intent plus a missing/partial
+bounded journal resolves to a terminal `aborted_before_promotion` result only
+while v2 remains absent, or commits a verified candidate-active result after
+promotion. Malformed/incomplete intent or ambiguous retained state blocks
+normal helpers rather than reopening admission. A repeat request with the same
+exact bindings returns already_admitted only after the current target/account,
+installed signed v1 release manifest, root v2 tree, and retained v1 evidence
+re-verify.
 
 First admission changes only v2 bootstrap evidence/tree. It does not alter the
 Server current release, systemd services, account credentials, pairings,
@@ -184,9 +216,9 @@ the first-admission lineage validator. For the default password-authorized
 builder, the UTF-8 full-command identities at this source revision are:
 
 ~~~text
-stageRelease:       53636 bytes, SHA-256 96f602a78ac7170adec0a77ea7c32c4714d190e099fbf5c809bf4c79e32e11b6
-activateExisting:   53648 bytes, SHA-256 9edb6b63f8bc31506009f4b7344016fe8264279973174270f803f3b90969b1d6
-recoverExisting:    53650 bytes, SHA-256 893083cbfb0460f73b1c9bed3e51de3b38d3a1e6a164fead6955d98be69bfd53
+stageRelease:       59136 bytes, SHA-256 05c76970f83c22ddbebd67872c2075da847bfa16f4c3fbae1191fcce70abce7d
+activateExisting:   59148 bytes, SHA-256 9c1b902c21b8fcd3e6badbe73e3f88b58a61d93bb7b7ef80a1b1bdde45d86026
+recoverExisting:    59150 bytes, SHA-256 63ddcafc44523763175fd6d1d893884e577e102f9386d7a16b36146e7f6ca5fe
 ~~~
 
 The read-only cross-repository verifier compares the complete command strings,
@@ -225,10 +257,15 @@ engine, mounts fresh and upgrade artifact directories read-only, creates a
 real December 1 v1 fresh-install baseline using the immutable v1 capsule/kit
 and release archive, seeds independent identity/pairings/config/library/history
 fixture state, admits the immutable v2 kit, performs guarded existing-release
-stage/activate/recover, checks repeat/lost-reply after staged-file removal,
-wrong target/release/v1 baseline/signer/length/owner/mode/symlink/hardlink,
-pending release and ambiguous-v2 negatives, before/after NOREPLACE interruption
-recovery, lock contention, and protected-state hashes.
+stage/activate/recover, and emits the full guarded helper JSON/stdout/stderr
+on any activation failure. It checks repeat/lost-reply after staged-file
+removal; wrong SSH account; wrong signed v1 baseline/signer; target/release,
+length/owner/mode/symlink/hardlink and pending-release negatives; retained
+failed-copy evidence remains byte-identical across a later pre-existing-v2
+rejection; unsupported NOREPLACE and destination collision/no-overwrite;
+before/after durable write, fsync, publication, replacement, replacement
+receipt-link, and NOREPLACE interruptions; bounded lock-holder cleanup; and
+protected-state hashes.
 
 It is not runnable in the coding sandbox because Docker, root/systemd, and
 ARM64 systemd fixture capability are unavailable here. Passing it is Linux
