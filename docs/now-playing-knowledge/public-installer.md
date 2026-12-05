@@ -1,22 +1,18 @@
 # Public installer distribution
 
-The signed first-install Server package is published as a GitHub prerelease,
-with a fixed public URL used by Sonuvi iOS development build 517. Older
-installed clients retain their original package pins until updated.
-The existing-server upgrade v2 package is separate and remains LAN-bound.
+As of 2026-12-05, the reviewed Server source
+`4250069a337465aa389afc2ebe0076bbcc0fc7a1` is distributed through two immutable,
+anonymous public GitHub Release packages: v1 first install
+`server-installer-2026.12.05-no-deadline-7353655a` and distinct v2 existing-server
+upgrade `server-upgrade-2026.12.05-no-deadline-7353655a`. They share the signed
+runtime archive and signer, but use different signed envelopes and bootstrap kits.
+Both signed envelopes set `expiresAt: null`.
 
-The current immutable first-install package is
-`server-installer-2026.12.01-no-deadline-db47bc6a`, release ID
-`sonuvi-db47bc6a3b0a7ae53527628916e9ab5cfe6eae1b19cc3741f33c425ca260e7ee`,
-from Server runtime source `04128096907cd562d38eff2d99cda43412bed42c`. Both
-its v1 envelope and the separate v2 upgrade envelope explicitly sign
-`expiresAt: null`: no installation deadline or monthly renewal.
+The release verifier workflow checks both flavors off-LAN without credentials or
+an installation target. Native-client pins, installed-client confirmation, and
+first-install/upgrade E2E acceptance remain pending the native-owner handoff.
+The historical LAN listener remains only for old-client compatibility; it is
+neither the dependency for these public packages nor retired/accepted yet.
 
-Build 517 verified both acquisition paths and was installed on an iPhone and
-iPad. Clean-host installation, reboot and an actual existing-Server upgrade
-still await acceptance. The verifier refresh uses the published runtime package.
-
-Canonical instructions, package pins, and validation boundaries:
+Canonical package pins and operational boundaries:
 [Public iOS-guided installation](../runbooks/public-ios-installer.md).
-
-Updated: 2026-12-01
