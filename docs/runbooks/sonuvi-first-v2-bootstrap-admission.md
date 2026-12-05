@@ -198,7 +198,18 @@ v1 release manifest, root v2 tree, and retained v1 evidence re-verify.
 
 First admission changes only v2 bootstrap evidence/tree. It does not alter the
 Server current release, systemd services, account credentials, pairings,
-configuration, library, history, or v1 tree.
+configuration, library, history, or v1 tree. The disposable fixture therefore
+requires byte-identical legacy configuration and protected-state files through
+admission itself.
+
+That admission invariant is distinct from a later guarded existing-release
+activation. The immutable v2 release already contains its authorized
+master-configuration migration: only after release activation has stopped the
+services may it convert legacy configuration into
+`sonuvi-master-configuration` v1. The activation transaction retains the exact
+legacy configuration in its bound
+`release-upgrade-backups/<transaction>/master-migration/master-*/` rollback
+backup and manifest; it is not permission for admission to change configuration.
 
 ## Normal guarded upgrade after admission
 
@@ -263,12 +274,18 @@ engine, mounts fresh and upgrade artifact directories read-only, creates a
 real December 1 v1 fresh-install baseline using the immutable v1 capsule/kit
 and release archive, seeds independent identity/pairings/config/library/history
 fixture state (including a valid `now-playing.browse-index.v2` catalog, because
-a schema-less catalog is correctly rejected by the immutable candidate), admits
-the immutable v2 kit, performs guarded existing-release stage/activate/recover,
-and on activation failure captures the typed helper response, activation and
-startup journals, current-link state, systemctl properties/status, and bounded
-service journal output before the next fixture reset. It checks repeat/lost-reply after staged-file
-removal; wrong SSH account; wrong signed v1 baseline/signer; target/release,
+a schema-less catalog is correctly rejected by the immutable candidate), and
+requires all of those legacy bytes—including configuration—through admission.
+Only the subsequent guarded existing-release activation may perform the
+already-authorized master-configuration migration. After that activation, the
+fixture validates the master schema and explicitly mapped legacy paths/settings,
+checks protected credentials, pairings, catalog, and history bytes plus protected
+ownership/modes, and verifies the transaction manifest links an exact rollback
+copy of the original legacy configuration. On activation failure it captures the
+typed helper response, activation and startup journals, current-link state,
+systemctl properties/status, and bounded service journal output before the next
+fixture reset. It checks repeat/lost-reply after staged-file removal; wrong SSH
+account; wrong signed v1 baseline/signer; target/release,
 length/owner/mode/symlink/hardlink and pending-release negatives; retained
 failed-copy evidence remains byte-identical across a later pre-existing-v2
 rejection; unsupported NOREPLACE and destination collision/no-overwrite;

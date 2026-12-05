@@ -18,6 +18,10 @@ import {
   GATE_C_FIRST_V2_ADMISSION_CONTRACT,
   GATE_C_FIRST_V2_ADMISSION_OPERATIONS,
 } from '../../../src/lib/sonuvi-gate-c-first-v2-admission-contract.mjs';
+import {
+  MASTER_FORMAT,
+  validateMasterConfiguration,
+} from '../../../src/lib/master-configuration.mjs';
 
 const FRESH = '/artifacts/fresh';
 const UPGRADE = '/artifacts/upgrade';
@@ -41,6 +45,11 @@ const HOME = '/home/sonuvi-first-v2';
 const V1_STAGING = path.join(HOME, '.local/share/sonuvi-bootstrap-v1');
 const V2_STAGING = path.join(HOME, '.local/share/sonuvi-bootstrap-v2');
 const FIXTURE_MARKER = '/run/sonuvi-first-v2-admission-fixture-owned';
+const FIXTURE_MARKER_CONTENTS = 'owned by first-v2 disposable fixture\n';
+const FIXTURE_SYSTEMD_ROOT = '/etc/systemd/system';
+const FIXTURE_SYSTEMD_UNITS = Object.freeze(['sonuvi-api.service', 'sonuvi-web.service']);
+const CONFIG_RELATIVE = 'config/now-playing.config.json';
+const CREDENTIALS_RELATIVE = 'protected/now-playing.env';
 const INTERPOSER_SOURCE = '/sonuvi/test/fixtures/systemd-upgrade/renameat2-first-v2-interrupt.c';
 const INTERPOSER = '/tmp/sonuvi-first-v2-noreplace-interrupt.so';
 
@@ -61,6 +70,19 @@ function resultDiagnostic(result) {
     error: result.error ? String(result.error.message || result.error) : null,
     stdout: String(result.stdout || '').slice(-16 * 1024),
     stderr: String(result.stderr || '').slice(-16 * 1024),
+  });
+}
+
+// Fresh-baseline failures otherwise hide the typed helper response behind an
+// empty stderr assertion. These responses contain no fixture credentials.
+function fullTypedResultDiagnostic(result) {
+  return JSON.stringify({
+    status: result.status,
+    signal: result.signal || null,
+    error: result.error ? String(result.error.message || result.error) : null,
+    response: lastJson(result),
+    stdout: String(result.stdout || ''),
+    stderr: String(result.stderr || ''),
   });
 }
 
@@ -95,6 +117,14 @@ function parseLastJson(result, label) {
   return value;
 }
 
+function assertTypedSuccess(result, label) {
+  const response = lastJson(result);
+  assert.equal(result.status, 0, label + ' failed: ' + fullTypedResultDiagnostic(result));
+  assert.ok(response, label + ' returned no JSON: ' + fullTypedResultDiagnostic(result));
+  assert.equal(response.ok, true, label + ' returned non-ok JSON: ' + fullTypedResultDiagnostic(result));
+  return response;
+}
+
 function ensureUser(name, args) {
   if (run('/usr/bin/id', ['-u', name]).status === 0) return;
   assertOk(run('/usr/sbin/useradd', args), 'create fixture account');
@@ -104,6 +134,10 @@ ensureUser('sonuvi', ['--system', '--home-dir', '/nonexistent', '--shell', '/usr
 ensureUser('sonuvi-first-v2', ['--create-home', '--home-dir', HOME, '--shell', '/bin/sh', 'sonuvi-first-v2']);
 const uid = Number(run('/usr/bin/id', ['-u', 'sonuvi-first-v2']).stdout.trim());
 const gid = Number(run('/usr/bin/id', ['-g', 'sonuvi-first-v2']).stdout.trim());
+const serviceUid = Number(run('/usr/bin/id', ['-u', 'sonuvi']).stdout.trim());
+const serviceGid = Number(run('/usr/bin/id', ['-g', 'sonuvi']).stdout.trim());
+assert.equal(Number.isSafeInteger(serviceUid) && serviceUid >= 0, true, 'fixture service UID is invalid');
+assert.equal(Number.isSafeInteger(serviceGid) && serviceGid >= 0, true, 'fixture service GID is invalid');
 const v1Envelope = JSON.parse(await fs.readFile(V1_ENVELOPE, 'utf8'));
 const v2Envelope = JSON.parse(await fs.readFile(V2_ENVELOPE, 'utf8'));
 const v1Capsule = await fs.readFile('/sonuvi/scripts/sonuvi-sftp-bootstrap-activate-v1.sh');
@@ -211,9 +245,7 @@ async function establishV1Release() {
     input: framedStage(v1Envelope, 'boot_first_v2_fresh_stage_0001', await fs.readFile(V1_ARCHIVE), target),
     env: capsuleEnvironment(),
   });
-  const staged = parseLastJson(stage, 'v1 stage');
-  assert.equal(stage.status, 0, stage.stderr);
-  assert.equal(staged.ok, true);
+  assertTypedSuccess(stage, 'v1 stage');
   const activation = run('/usr/bin/node', [path.join(V1_ROOT, 'scripts/sonuvi-first-install-activate.mjs')], {
     input: JSON.stringify({
       operation: 'activate_first_install',
@@ -224,11 +256,22 @@ async function establishV1Release() {
     }) + '\n',
     env: capsuleEnvironment(),
   });
-  const activated = parseLastJson(activation, 'v1 activate');
-  assert.equal(activation.status, 0, activation.stderr);
-  assert.equal(activated.ok, true);
+  assertTypedSuccess(activation, 'v1 activate');
   assert.equal((await fs.realpath('/opt/sonuvi/current')).split(path.sep).at(-1), V1_RELEASE);
 }
+
+const LEGACY_CONFIGURATION = Object.freeze({
+  fixture: 'preserve-me',
+  ports: { api: 3101, ui: 8101 },
+  paths: {
+    musicLibraryRoot: '/var/lib/sonuvi/empty-library',
+    podcastRoot: '/var/lib/sonuvi/empty-library/podcasts',
+    subscriptionsJson: './subscriptions.json',
+  },
+  features: { radio: true, ratings: false, podcasts: false },
+  runtime: { artCacheLimit: 251 },
+  playback: { favoritesPlaylistName: 'Favorites' },
+});
 
 const PRESERVED = Object.freeze({
   'protected/administrator.json': '{"identity":"fixture-admin","enrolled":true}\n',
@@ -239,8 +282,29 @@ const PRESERVED = Object.freeze({
   // correctly fails its compatibility gate before any services are changed.
   'data/library-browse-index.json': '{"schema":"now-playing.browse-index.v2","builtAt":"2026-12-05T00:00:00.000Z","dbUpdateAt":"","mpdHost":"","counts":{"artists":0,"albums":0,"tracks":0},"artists":[],"albums":[],"tracks":[],"fixture":"preserve-me"}\n',
   'data/history.json': '{"history":["preserve-me"]}\n',
-  'config/now-playing.config.json': '{"fixture":"preserve-me"}\n',
+  [CONFIG_RELATIVE]: JSON.stringify(LEGACY_CONFIGURATION) + '\n',
 });
+
+async function snapshotPreservedFile(relative) {
+  const file = path.join('/var/lib/sonuvi', relative);
+  const stat = await fs.lstat(file);
+  assert.equal(stat.isFile() && !stat.isSymbolicLink(), true, 'preserved state must be a regular file: ' + relative);
+  const bytes = await fs.readFile(file);
+  return Object.freeze({
+    bytes,
+    sha256: digest(bytes),
+    mode: stat.mode & 0o7777,
+    uid: stat.uid,
+    gid: stat.gid,
+  });
+}
+
+async function assertPreservedFile(relative, expected) {
+  const actual = await snapshotPreservedFile(relative);
+  assert.equal(actual.sha256, expected.sha256, 'preserved state SHA-256 changed: ' + relative);
+  assert.equal(Buffer.compare(actual.bytes, expected.bytes), 0, 'preserved state bytes changed: ' + relative);
+  return actual;
+}
 
 async function seedPreservedState() {
   const values = {};
@@ -250,15 +314,123 @@ async function seedPreservedState() {
     await fs.writeFile(file, contents, { mode: 0o600 });
     await fs.chown(file, 0, 0);
     await fs.chmod(file, 0o600);
-    values[relative] = digest(Buffer.from(contents, 'utf8'));
+    values[relative] = await snapshotPreservedFile(relative);
   }
-  return values;
+  // This is the genuine fresh-install credential file, not a replacement
+  // fixture secret. Its bytes must survive the later authorized migration.
+  values[CREDENTIALS_RELATIVE] = await snapshotPreservedFile(CREDENTIALS_RELATIVE);
+  const credentials = values[CREDENTIALS_RELATIVE].bytes.toString('utf8');
+  assert.match(credentials, /^MOBILE_API_SECRET=.+$/m, 'fresh credentials are incomplete');
+  assert.match(credentials, /^MOBILE_TRACK_ID_SECRET=.+$/m, 'fresh credentials are incomplete');
+  return Object.freeze(values);
 }
 
+// This is intentionally used through first-v2 admission, before any Server
+// release activation. Admission itself must retain even the legacy config bytes.
 async function assertPreserved(expected) {
-  for (const [relative, expectedDigest] of Object.entries(expected)) {
-    assert.equal(digest(await fs.readFile(path.join('/var/lib/sonuvi', relative))), expectedDigest, 'protected state changed: ' + relative);
+  for (const [relative, snapshot] of Object.entries(expected)) await assertPreservedFile(relative, snapshot);
+}
+
+async function assertProtectedMetadata(expected) {
+  for (const [relative, snapshot] of Object.entries(expected)) {
+    if (!relative.startsWith('protected/')) continue;
+    const actual = await snapshotPreservedFile(relative);
+    assert.equal(actual.mode, snapshot.mode, 'protected mode changed: ' + relative);
+    assert.equal(actual.uid, snapshot.uid, 'protected owner changed: ' + relative);
+    assert.equal(actual.gid, snapshot.gid, 'protected group changed: ' + relative);
+    assert.equal(actual.mode, 0o600, 'protected file mode must remain root-only: ' + relative);
+    assert.equal(actual.uid, 0, 'protected file must remain root-owned: ' + relative);
+    assert.equal(actual.gid, 0, 'protected file group must remain root-owned: ' + relative);
   }
+}
+
+async function assertMigrationRollbackBackup(originalConfig, migratedConfigSHA256) {
+  const backupRoot = '/var/lib/sonuvi/checkpoints/release-upgrade-backups';
+  const transactions = await fs.readdir(backupRoot, { withFileTypes: true });
+  const matches = [];
+  for (const transaction of transactions.filter((entry) => entry.isDirectory()).sort((left, right) => left.name.localeCompare(right.name))) {
+    const transactionRoot = path.join(backupRoot, transaction.name);
+    const journalPath = path.join(transactionRoot, 'master-configuration.json');
+    const journalStat = await fs.lstat(journalPath).catch((error) => error?.code === 'ENOENT' ? null : Promise.reject(error));
+    if (!journalStat) continue;
+    assert.equal(journalStat.isFile() && !journalStat.isSymbolicLink(), true, 'master migration journal is unsafe');
+    const journal = JSON.parse(await fs.readFile(journalPath, 'utf8'));
+    const migrationRoot = path.join(transactionRoot, 'master-migration');
+    assert.equal(journal.version, 1, 'master migration journal version');
+    assert.equal(journal.state, 'prepared', 'master migration journal state');
+    assert.equal(journal.backupRoot, migrationRoot, 'master migration journal backup root');
+    const backups = await fs.readdir(migrationRoot, { withFileTypes: true });
+    for (const backup of backups.filter((entry) => entry.isDirectory() && entry.name.startsWith('master-')).sort((left, right) => left.name.localeCompare(right.name))) {
+      const backupRoot = path.join(migrationRoot, backup.name);
+      const manifestPath = path.join(backupRoot, 'manifest.json');
+      const manifestStat = await fs.lstat(manifestPath).catch((error) => error?.code === 'ENOENT' ? null : Promise.reject(error));
+      if (!manifestStat) continue;
+      assert.equal(manifestStat.isFile() && !manifestStat.isSymbolicLink(), true, 'master rollback manifest is unsafe');
+      const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'));
+      const original = manifest.files?.find((item) => item.file === path.join('/var/lib/sonuvi', CONFIG_RELATIVE));
+      if (!original) continue;
+      assert.equal(manifest.version, 1, 'master rollback manifest version');
+      assert.equal(manifest.state, 'committed', 'master rollback manifest state');
+      assert.equal(original.sha256, originalConfig.sha256, 'master rollback manifest lost original config SHA-256');
+      assert.match(String(original.backup || ''), /^[0-9]+$/, 'master rollback config backup index is unsafe');
+      const backupFile = path.join(backupRoot, original.backup);
+      assert.equal(path.dirname(backupFile), backupRoot, 'master rollback config backup escapes migration root');
+      const backupStat = await fs.lstat(backupFile);
+      assert.equal(backupStat.isFile() && !backupStat.isSymbolicLink(), true, 'master rollback config backup is unsafe');
+      const backupBytes = await fs.readFile(backupFile);
+      assert.equal(digest(backupBytes), original.sha256, 'master rollback config backup SHA-256 mismatch');
+      assert.equal(Buffer.compare(backupBytes, originalConfig.bytes), 0, 'master rollback config bytes differ from the v1 baseline');
+      const after = manifest.after?.find((item) => item.file === path.join('/var/lib/sonuvi', CONFIG_RELATIVE));
+      assert.ok(after, 'master rollback manifest lacks migrated config fingerprint');
+      assert.equal(after.sha256, migratedConfigSHA256, 'master rollback manifest does not bind the migrated config');
+      matches.push(backupRoot);
+    }
+  }
+  assert.equal(matches.length, 1, 'expected exactly one committed master rollback backup for the fixture config');
+}
+
+// Existing v2 activation is allowed to migrate the legacy configuration, but
+// only after admission has already preserved it byte-for-byte.
+async function assertMigratedPreserved(expected) {
+  for (const [relative, snapshot] of Object.entries(expected)) {
+    if (relative !== CONFIG_RELATIVE) await assertPreservedFile(relative, snapshot);
+  }
+  const migrated = await snapshotPreservedFile(CONFIG_RELATIVE);
+  const document = JSON.parse(migrated.bytes.toString('utf8'));
+  assert.equal(document.format, MASTER_FORMAT, 'activated config must use the master format');
+  assert.equal(document.version, 1, 'activated config must use master format v1');
+  assert.deepEqual(validateMasterConfiguration(document), [], 'activated config must satisfy the master schema');
+  assert.equal(document.core.fixture, LEGACY_CONFIGURATION.fixture, 'legacy fixture setting was not retained in core');
+  assert.equal(document.core.environment, 'fresh-install', 'fresh baseline environment was not retained');
+  assert.deepEqual(document.core.ports, LEGACY_CONFIGURATION.ports, 'legacy ports were not retained');
+  assert.equal(document.core.paths?.musicLibraryRoot, undefined, 'mapped library path remained in legacy core');
+  assert.equal(document.core.features?.radio, undefined, 'mapped radio setting remained in legacy core');
+  assert.equal(document.plugins.library.musicLibraryRoot, LEGACY_CONFIGURATION.paths.musicLibraryRoot, 'library root was not migrated');
+  assert.equal(document.plugins.podcasts.root, LEGACY_CONFIGURATION.paths.podcastRoot, 'podcast root was not migrated');
+  assert.equal(document.plugins.podcasts.subscriptionsJson, LEGACY_CONFIGURATION.paths.subscriptionsJson, 'subscriptions path was not migrated');
+  assert.equal(document.plugins.radio.enabled, LEGACY_CONFIGURATION.features.radio, 'radio setting was not migrated');
+  assert.equal(document.plugins.ratings.enabled, LEGACY_CONFIGURATION.features.ratings, 'ratings setting was not migrated');
+  assert.equal(document.plugins.podcasts.enabled, LEGACY_CONFIGURATION.features.podcasts, 'podcasts setting was not migrated');
+  assert.equal(document.plugins.artwork.artCacheLimit, LEGACY_CONFIGURATION.runtime.artCacheLimit, 'artwork cache limit was not migrated');
+  assert.equal(document.plugins.playback.favoritesPlaylistName, LEGACY_CONFIGURATION.playback.favoritesPlaylistName, 'playlist setting was not migrated');
+  assert.equal(document.plugins.lastfm.enabled, false, 'master plugin defaults were not initialized');
+  assert.equal(document.plugins.mpd.enabled, false, 'master plugin defaults were not initialized');
+  assert.equal(document.plugins.moode.enabled, false, 'master plugin defaults were not initialized');
+  assert.equal(migrated.mode, 0o600, 'migrated config mode');
+  assert.equal(migrated.uid, serviceUid, 'migrated config owner');
+  assert.equal(migrated.gid, serviceGid, 'migrated config group');
+  const configDirectory = await fs.lstat('/var/lib/sonuvi/config');
+  assert.equal(configDirectory.isDirectory() && !configDirectory.isSymbolicLink(), true, 'migrated config directory is unsafe');
+  assert.equal(configDirectory.mode & 0o7777, 0o1770, 'migrated config directory mode');
+  assert.equal(configDirectory.uid, serviceUid, 'migrated config directory owner');
+  assert.equal(configDirectory.gid, serviceGid, 'migrated config directory group');
+  const protectedDirectory = await fs.lstat('/var/lib/sonuvi/protected');
+  assert.equal(protectedDirectory.isDirectory() && !protectedDirectory.isSymbolicLink(), true, 'protected directory is unsafe');
+  assert.equal(protectedDirectory.mode & 0o7777, 0o710, 'protected directory mode');
+  assert.equal(protectedDirectory.uid, 0, 'protected directory owner');
+  assert.equal(protectedDirectory.gid, serviceGid, 'protected directory group');
+  await assertProtectedMetadata(expected);
+  await assertMigrationRollbackBackup(expected[CONFIG_RELATIVE], migrated.sha256);
 }
 
 async function retainedEvidenceSnapshot() {
@@ -363,12 +535,53 @@ async function assertGuardedActivation(result) {
     + '\nfirst-v2 fixture activation diagnostic (captured before cleanup):\n' + diagnostic);
 }
 
-async function resetFreshV1() {
-  await fs.writeFile(FIXTURE_MARKER, 'owned by first-v2 disposable fixture\n', { mode: 0o600 });
-  assert.equal(await fs.readFile(FIXTURE_MARKER, 'utf8'), 'owned by first-v2 disposable fixture\n');
-  for (const unit of ['sonuvi-api.service', 'sonuvi-web.service']) {
-    run('/usr/bin/systemctl', ['stop', unit]);
+async function assertFixtureContainment() {
+  const marker = await fs.lstat(FIXTURE_MARKER);
+  assert.equal(marker.isFile() && !marker.isSymbolicLink(), true, 'fixture containment marker is unsafe');
+  assert.equal(marker.nlink, 1, 'fixture containment marker must not be linked');
+  assert.equal(marker.mode & 0o7777, 0o600, 'fixture containment marker mode');
+  assert.equal(marker.uid, 0, 'fixture containment marker owner');
+  assert.equal(marker.gid, 0, 'fixture containment marker group');
+  assert.equal(await fs.readFile(FIXTURE_MARKER, 'utf8'), FIXTURE_MARKER_CONTENTS, 'fixture containment marker contents');
+}
+
+async function establishFixtureContainment() {
+  const existing = await fs.lstat(FIXTURE_MARKER).catch((error) => error?.code === 'ENOENT' ? null : Promise.reject(error));
+  if (existing) {
+    assert.equal(existing.isFile() && !existing.isSymbolicLink(), true, 'existing fixture containment marker is unsafe');
+    assert.equal(existing.nlink, 1, 'existing fixture containment marker must not be linked');
+    assert.equal(await fs.readFile(FIXTURE_MARKER, 'utf8'), FIXTURE_MARKER_CONTENTS, 'existing fixture containment marker contents');
+  } else {
+    await fs.writeFile(FIXTURE_MARKER, FIXTURE_MARKER_CONTENTS, { mode: 0o600, flag: 'wx' });
   }
+  await fs.chown(FIXTURE_MARKER, 0, 0);
+  await fs.chmod(FIXTURE_MARKER, 0o600);
+  await assertFixtureContainment();
+}
+
+async function resetFixtureSystemdUnits() {
+  await assertFixtureContainment();
+  // The disposable fixture owns only these exact systemd names. `disable
+  // --now` removes their generated enablement symlinks and stops prior v2
+  // processes before the signed v1 installer materializes its own unit bytes.
+  for (const unit of FIXTURE_SYSTEMD_UNITS) run('/usr/bin/systemctl', ['disable', '--now', unit]);
+  for (const unit of FIXTURE_SYSTEMD_UNITS) {
+    const unitPath = path.join(FIXTURE_SYSTEMD_ROOT, unit);
+    const dropInPath = unitPath + '.d';
+    await fs.rm(unitPath, { recursive: true, force: true });
+    await fs.rm(dropInPath, { recursive: true, force: true });
+    assert.equal(await fs.lstat(unitPath).then(() => true).catch((error) => error?.code === 'ENOENT' ? false : Promise.reject(error)), false,
+      'fixture-owned unit remained after reset: ' + unit);
+    assert.equal(await fs.lstat(dropInPath).then(() => true).catch((error) => error?.code === 'ENOENT' ? false : Promise.reject(error)), false,
+      'fixture-owned unit drop-in remained after reset: ' + unit);
+  }
+  assertOk(run('/usr/bin/systemctl', ['daemon-reload']), 'fixture systemd daemon-reload');
+  for (const unit of FIXTURE_SYSTEMD_UNITS) run('/usr/bin/systemctl', ['reset-failed', unit]);
+}
+
+async function resetFreshV1() {
+  await establishFixtureContainment();
+  await resetFixtureSystemdUnits();
   await fs.rm('/var/lib/sonuvi-bootstrap', { recursive: true, force: true });
   await fs.rm('/var/lib/sonuvi', { recursive: true, force: true });
   await fs.rm('/opt/sonuvi', { recursive: true, force: true });
@@ -557,7 +770,7 @@ async function assertGuardedStageAcceptsEvidence(request, label) {
   assert.equal(staged.response.ok, true, resultDiagnostic(staged));
 }
 
-test('actual v1 fresh baseline admits immutable v2, then guarded existing-release upgrade preserves protected state', async () => {
+test('actual v1 fresh baseline admits immutable v2, then guarded existing-release activation migrates config with rollback preservation', async () => {
   await fixtureFile(V1_KIT, V1_KIT_BYTES, V1_KIT_SHA256);
   await fixtureFile(V2_KIT, V2_KIT_BYTES, V2_KIT_SHA256);
   const preserved = await resetFreshV1();
@@ -615,7 +828,7 @@ test('actual v1 fresh baseline admits immutable v2, then guarded existing-releas
     targetIdentity: target,
   }), 'utf8'));
   assertStatus(releaseRecovery, 0, 'guarded recover-existing response');
-  await assertPreserved(preserved);
+  await assertMigratedPreserved(preserved);
 });
 
 test('first-admission rejects target, v1 baseline, pending-release, source ownership, and pre-existing v2 states without mutating v1', async () => {
