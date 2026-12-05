@@ -1,4 +1,9 @@
+import { execFile as execFileCallback } from 'node:child_process';
 import crypto from 'node:crypto';
+import path from 'node:path';
+import { promisify } from 'node:util';
+
+const execFile = promisify(execFileCallback);
 
 export const PUBLIC_RELEASE_GITHUB_HOST = 'github.com';
 export const PUBLIC_RELEASE_REDIRECT_HOST = 'release-assets.githubusercontent.com';
@@ -62,10 +67,29 @@ export function assertExactPublicAsset({ name, bytes, expectedBytes, expectedSha
   if (actual !== expectedSha256) throw new Error(`Public asset hash mismatch: ${name}`);
 }
 
-export function assertBootstrapFlavor({ name, metadata, expectedVersion, expectedContract } = {}) {
+export async function readBootstrapKitManifest({ archivePath } = {}) {
+  if (typeof archivePath !== 'string' || !path.isAbsolute(archivePath)) {
+    throw new Error('Invalid bootstrap kit archive');
+  }
+  try {
+    const { stdout } = await execFile('/usr/bin/tar', [
+      '--extract', '--file', archivePath, '--to-stdout', '--', 'bootstrap-kit-manifest.json',
+    ], { encoding: 'utf8', maxBuffer: 1024 * 1024 });
+    const manifest = JSON.parse(stdout);
+    if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) {
+      throw new Error('not an object');
+    }
+    return manifest;
+  } catch {
+    throw new Error('Bootstrap kit manifest is invalid');
+  }
+}
+
+export function assertBootstrapFlavor({ name, metadata, manifest, expectedVersion, expectedContract } = {}) {
   if (name !== `sonuvi-bootstrap-kit-v${expectedVersion}.tar`
     || metadata?.bootstrap?.version !== expectedVersion
-    || (expectedContract && metadata.bootstrap?.contract !== expectedContract)) {
+    || manifest?.version !== expectedVersion
+    || manifest?.contract !== expectedContract) {
     throw new Error('Unexpected bootstrap kit flavor');
   }
 }
