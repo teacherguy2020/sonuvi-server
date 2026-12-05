@@ -422,7 +422,7 @@ async function assertMigratedPreserved(expected) {
   const configDirectory = await fs.lstat('/var/lib/sonuvi/config');
   assert.equal(configDirectory.isDirectory() && !configDirectory.isSymbolicLink(), true, 'migrated config directory is unsafe');
   assert.equal(configDirectory.mode & 0o7777, 0o1770, 'migrated config directory mode');
-  assert.equal(configDirectory.uid, serviceUid, 'migrated config directory owner');
+  assert.equal(configDirectory.uid, 0, 'migrated config directory owner');
   assert.equal(configDirectory.gid, serviceGid, 'migrated config directory group');
   const protectedDirectory = await fs.lstat('/var/lib/sonuvi/protected');
   assert.equal(protectedDirectory.isDirectory() && !protectedDirectory.isSymbolicLink(), true, 'protected directory is unsafe');
