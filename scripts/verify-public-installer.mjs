@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { verifySignedGateCReleaseMetadata } from '../src/lib/sonuvi-gate-c-release.mjs';
 import { loadGateCLabDistribution } from '../src/lib/sonuvi-gate-c-lab-distribution.mjs';
-import { assertBootstrapFlavor, assertExactPublicAsset, downloadPublicReleaseAsset } from './public-release-verifier.mjs';
+import { assertBootstrapFlavor, assertExactPublicAsset, downloadPublicReleaseAsset, readBootstrapKitManifest } from './public-release-verifier.mjs';
 
 const releaseId = 'sonuvi-7353655ad9f24f03943e6d52add33213ac2bd66941d0bb312487320588ea3354';
 const tag = 'server-installer-2026.12.05-no-deadline-7353655a';
@@ -50,10 +50,13 @@ try {
     verifySignedGateCReleaseMetadata({ envelope, trustedAnchors, now: Date.parse(date) });
   }
   assertExactPublicAsset({ name: archive, bytes: await fs.readFile(path.join(releaseRoot, archive)), expectedBytes: expected.archiveBytes, expectedSha256: expected.archive });
-  assertExactPublicAsset({ name: bootstrap, bytes: await fs.readFile(path.join(releaseRoot, bootstrap)), expectedBytes: expected.bootstrapBytes, expectedSha256: expected.bootstrap });
+  const bootstrapPath = path.join(releaseRoot, bootstrap);
+  assertExactPublicAsset({ name: bootstrap, bytes: await fs.readFile(bootstrapPath), expectedBytes: expected.bootstrapBytes, expectedSha256: expected.bootstrap });
   assertExactPublicAsset({ name: 'release-envelope.json', bytes: envelopeBytes, expectedBytes: envelopeBytes.length, expectedSha256: expected.envelope });
   assertExactPublicAsset({ name: 'sonuvi-sftp-bootstrap-activate-v1.sh', bytes: await fs.readFile(new URL('./sonuvi-sftp-bootstrap-activate-v1.sh', import.meta.url)), expectedBytes: expected.activationCapsuleBytes, expectedSha256: expected.activationCapsule });
-  assertBootstrapFlavor({ name: bootstrap, metadata, expectedVersion: 1 });
+  // The exact hash above authenticates this tar before its manifest identifies its v1 contract.
+  const bootstrapManifest = await readBootstrapKitManifest({ archivePath: bootstrapPath });
+  assertBootstrapFlavor({ name: bootstrap, metadata, manifest: bootstrapManifest, expectedVersion: 1, expectedContract: 'sonuvi.gate-c-bootstrap-kit.v1' });
   if (verified.releaseId !== releaseId || verified.assets.size !== 8 || metadata.manifestSha256 !== expected.manifest
     || verified.assets.get(archive).sha256 !== expected.archive || verified.assets.get(archive).bytes !== expected.archiveBytes
     || verified.assets.get(bootstrap).sha256 !== expected.bootstrap || verified.assets.get(bootstrap).bytes !== expected.bootstrapBytes

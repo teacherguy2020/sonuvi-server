@@ -19,6 +19,6 @@ test('public installer verifier retains the immutable 2026-12-05 v1 package and 
   ]) assert.ok(source.includes(pin), `missing immutable pin: ${pin}`);
   assert.match(source, /verified\.assets\.size !== 8/);
   assert.match(source, /metadata\.expiresAt !== null/);
-  assert.match(source, /assertBootstrapFlavor\(\{ name: bootstrap, metadata, expectedVersion: 1 \}\)/);
+  assert.match(source, /assertBootstrapFlavor\(\{ name: bootstrap, metadata, manifest: bootstrapManifest, expectedVersion: 1, expectedContract: 'sonuvi\.gate-c-bootstrap-kit\.v1' \}\)/);
   assert.doesNotMatch(source, /server-installer-2026\.12\.01/);
 });
