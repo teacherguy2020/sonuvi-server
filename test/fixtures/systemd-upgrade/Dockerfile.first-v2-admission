@@ -1,0 +1,12 @@
+FROM debian:trixie-slim
+
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+      ca-certificates cifs-utils curl ffmpeg flac gcc git libc6-dev mpc nodejs \
+      openssh-client openssl patch polkitd python3 python3-mpd python3-mutagen \
+      python3-requests smbclient systemd systemd-sysv util-linux avahi-daemon avahi-utils \
+    && rm -rf /var/lib/apt/lists/*
+
+STOPSIGNAL SIGRTMIN+3
+CMD ["/sbin/init"]
