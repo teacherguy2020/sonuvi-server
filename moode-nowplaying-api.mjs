@@ -40,6 +40,7 @@ import { resolveHardwareCompatibility, createHardwareCompatibilityServer } from 
 import { loadLocalTLSListener } from './src/lib/sonuvi-local-tls-listener.mjs';
 import { startLocalAdvertisement } from './src/lib/sonuvi-lan-discovery.mjs';
 import { localTrustRecord, readLocalTLSBundle, LOCAL_TLS_PORT } from './src/lib/sonuvi-local-tls.mjs';
+import { resolveMpdMetadataAbsence } from './src/lib/mpd-now-playing-transport.mjs';
 
 // Validate explicit hardware exposure before starting any runtime listeners.
 const hardwareCompatibilityConfig = resolveHardwareCompatibility({ apiHost: API_LISTEN_HOST, apiPort: PORT, trackKey: TRACK_KEY });
@@ -2506,17 +2507,23 @@ function moodeValByKey(raw, keyOrIndex) {
   return '';
 }
 
-async function fetchCurrentSong() {
+async function fetchCurrentSongSnapshot() {
   const raw = await mpdQueryRaw('currentsong');
   if (!raw || mpdHasACK(raw)) throw new Error('mpd currentsong failed');
 
   const song = parseMpdFirstBlock(raw);
-  if (!String(song?.file || '').trim()) throw new Error('mpd currentsong returned no file');
+  if (!String(song?.file || '').trim()) return { hasCurrentSong: false, song: null };
   if (!isAirplayCurrentSong(song)) {
     const moodeAirplaySong = await fetchMoodeAirplaySong();
-    if (moodeAirplaySong) return mergeMoodeAirplaySong(song, moodeAirplaySong);
+    if (moodeAirplaySong) return { hasCurrentSong: true, song: mergeMoodeAirplaySong(song, moodeAirplaySong) };
   }
-  return song;
+  return { hasCurrentSong: true, song };
+}
+
+async function fetchCurrentSong() {
+  const snapshot = await fetchCurrentSongSnapshot();
+  if (!snapshot.hasCurrentSong) throw new Error('mpd currentsong returned no file');
+  return snapshot.song;
 }
 
 async function fetchMoodeAirplaySong() {
@@ -2561,7 +2568,11 @@ function normalizeMoodeStatus(raw) {
   }
 
   const percent = duration > 0 ? Math.round((elapsed / duration) * 100) : 0;
-  return { state, elapsed, duration, percent, time: timeStr };
+  const playlistlength = Number.parseInt(moodeValByKey(raw, 'playlistlength'), 10);
+  return {
+    state, elapsed, duration, percent, time: timeStr,
+    playlistlength: Number.isFinite(playlistlength) && playlistlength >= 0 ? playlistlength : 0,
+  };
 }
 
 function normalizeCoverUrl(coverurl, baseUrl = MOODE_BASE_URL) {
@@ -7493,9 +7504,9 @@ app.get('/now-playing', async (req, res) => {
     }
 
     // 1) Fetch moOde/MPD snapshots
-    let song, statusRaw;
+    let songSnapshot, statusRaw;
     try {
-      song = await fetchCurrentSong();
+      songSnapshot = await fetchCurrentSongSnapshot();
     } catch (e) {
       if (qobuzOwnershipUnknown) {
         return res.status(503).json({
@@ -7520,7 +7531,7 @@ app.get('/now-playing', async (req, res) => {
 
     if (qobuzOwnershipUnknown && !hasVerifiedMpdPlaybackEvidence({
       state: moodeValByKey(statusRaw, 'state'),
-      file: song?.file,
+      file: songSnapshot?.song?.file,
     })) {
       return res.status(503).json({
         error: 'playback ownership unknown',
@@ -7529,6 +7540,16 @@ app.get('/now-playing', async (req, res) => {
     }
 
     const status = normalizeMoodeStatus(statusRaw);
+    if (!songSnapshot.hasCurrentSong) {
+      const absence = resolveMpdMetadataAbsence({ status, cachedPayload: lastNowPlayingOk });
+      if (absence.kind !== 'unavailable' && absence.kind !== 'metadata-missing') {
+        lastNowPlayingOk = absence.payload;
+        lastNowPlayingTs = Date.now();
+        return res.json(absence.payload);
+      }
+      return serveCached('mpd_currentsong_missing', 'mpd currentsong returned no file');
+    }
+    const song = songSnapshot.song;
     const songpos = String(moodeValByKey(statusRaw, 'song') || '').trim();
     const songid  = String(moodeValByKey(statusRaw, 'songid') || '').trim();
     const currentJukeboxEntry = jukeboxEntries.get(Number(songid));
