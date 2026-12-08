@@ -47,6 +47,27 @@ function manifestPaths(manifest) {
   return new Set(manifest.files.map((entry) => entry.path));
 }
 
+async function seedLinuxArm64SharpArtifact(dependencyRoot) {
+  // npm ci installs only the runner-native optional Sharp package. This
+  // integration test packages the fixed linux/arm64 product target, so replace
+  // the host-only Sharp binary with a hermetic representation of that target
+  // package before asking the production metadata validator to inventory it.
+  // The release builder validates the target dependency inventory; executable
+  // native-code validation remains the responsibility of the target build.
+  const nodeModules = path.join(dependencyRoot, 'node_modules');
+  await fs.rm(path.join(nodeModules, '@img', 'sharp-linux-x64'), { recursive: true, force: true });
+  await fs.rm(path.join(nodeModules, '@img', 'sharp-libvips-linux-x64'), { recursive: true, force: true });
+  const arm64Package = path.join(nodeModules, '@img', 'sharp-linux-arm64');
+  const arm64Artifact = path.join(arm64Package, 'lib', 'sharp-linux-arm64-0.35.5.node');
+  if (await fs.access(arm64Artifact).then(() => true).catch(() => false)) return;
+
+  await fs.mkdir(path.join(arm64Package, 'lib'), { recursive: true, mode: 0o700 });
+  await fs.writeFile(path.join(arm64Package, 'package.json'), JSON.stringify({
+    name: '@img/sharp-linux-arm64', version: '0.35.5', os: ['linux'], cpu: ['arm64'],
+  }) + '\n', { mode: 0o600 });
+  await fs.writeFile(arm64Artifact, 'linux arm64 Sharp fixture artifact\n', { mode: 0o600 });
+}
+
 test('combined clean source produces verified fresh and upgrade kits while retaining release runtime inventory', async (t) => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'sonuvi-installer-refresh-package-'));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
@@ -64,7 +85,8 @@ test('combined clean source produces verified fresh and upgrade kits while retai
   // here as well: host-created shim symlinks are build conveniences, not part
   // of the target dependency inventory.
   await fs.rm(path.join(dependencies, 'node_modules', '.bin'), { recursive: true, force: true });
-  await writeTargetDependencyMetadata({
+  await seedLinuxArm64SharpArtifact(dependencies);
+  const targetDependencies = await writeTargetDependencyMetadata({
     dependencyRoot: dependencies,
     packageLockPath: path.join(sourceRoot, 'package-lock.json'),
     target: { os: 'linux', architecture: 'arm64' },
@@ -72,6 +94,8 @@ test('combined clean source produces verified fresh and upgrade kits while retai
     npmVersion: '10.9.9',
     buildEnvironment: { method: 'offline-installer-refresh-package-integration' },
   });
+  assert.equal(targetDependencies.nativeArtifacts.some((entry) => /sharp-linux-arm64(?:-[0-9.]+)?\.node$/.test(entry)), true);
+  assert.equal(targetDependencies.nativeArtifacts.some((entry) => /sharp-linux-x64(?:-[0-9.]+)?\.node$/.test(entry)), false);
 
   const built = await buildReleaseArtifact({
     sourceWorktree: sourceRoot,

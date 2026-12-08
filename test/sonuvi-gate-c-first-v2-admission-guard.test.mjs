@@ -17,6 +17,9 @@ const V2_DIGEST = '4'.repeat(64);
 const TARGET = 'sonuvi-target-v1-' + '5'.repeat(64);
 const OPERATION_ID = 'bfa_11111111-1111-4111-8111-111111111111';
 const NOW = '2026-12-05T12:00:00.000Z';
+// Receipt SSH identity is the remote, non-root SFTP account; it is unrelated
+// to the local guard-file owner. CI deliberately runs Node with primary GID 0.
+const REMOTE_SSH_IDENTITY = Object.freeze({ uid: 1000, gid: 1000 });
 
 function digest(bytes) {
   return crypto.createHash('sha256').update(bytes).digest('hex');
@@ -77,8 +80,8 @@ async function fixture(t) {
     operationId: OPERATION_ID,
     targetIdentity: TARGET,
     sshUser: 'fixtureuser',
-    sshUID: process.getuid(),
-    sshGID: process.getgid(),
+    sshUID: REMOTE_SSH_IDENTITY.uid,
+    sshGID: REMOTE_SSH_IDENTITY.gid,
     expectedServerReleaseId: V1_RELEASE,
     installedServerManifestSHA256: 'a'.repeat(64),
     initialV2State: 'absent',
@@ -119,6 +122,8 @@ function invoke(root, helper) {
 
 test('guard admits a complete first-v2 receipt only when v1 and v2 lineage remain exact', async (t) => {
   const value = await fixture(t);
+  const intent = JSON.parse(await fs.readFile(path.join(value.operationRoot, 'intent.json'), 'utf8'));
+  assert.deepEqual({ uid: intent.sshUID, gid: intent.sshGID }, REMOTE_SSH_IDENTITY);
   const accepted = invoke(value.root, value.helper);
   assert.equal(accepted.status, 0, accepted.stderr);
   assert.equal(accepted.stdout, 'helper-ran\n');
