@@ -1,0 +1,143 @@
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+
+import {
+  buildReleaseArtifact,
+  verifyReleaseArtifact,
+  writeTargetDependencyMetadata,
+} from '../src/lib/release-artifact.mjs';
+import {
+  archiveGateCBootstrapKit,
+  createGateCBootstrapKit,
+  GATE_C_BOOTSTRAP_KIT_FILES,
+  verifyGateCBootstrapKit,
+} from '../src/lib/sonuvi-gate-c-bootstrap-kit.mjs';
+import {
+  GATE_C_BOOTSTRAP_REPLACEMENT_CAPSULE_SHA256,
+} from '../src/lib/sonuvi-gate-c-bootstrap-replacement-contract.mjs';
+import {
+  GATE_C_FIRST_V2_ADMISSION_CAPSULE_SHA256,
+} from '../src/lib/sonuvi-gate-c-first-v2-admission-contract.mjs';
+import {
+  archiveGateCUpgradeBootstrapKit,
+  createGateCUpgradeBootstrapKit,
+  GATE_C_UPGRADE_BOOTSTRAP_KIT_FILES,
+  verifyGateCUpgradeBootstrapKit,
+} from '../src/lib/sonuvi-gate-c-upgrade-bootstrap-kit.mjs';
+
+const sourceRoot = path.resolve('.');
+const keyId = 'installer-refresh-package-test';
+const anchors = Object.freeze({
+  [keyId]: '-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA1111111111111111111111111111111111111111111=\n-----END PUBLIC KEY-----\n',
+});
+
+function sha256(value) {
+  return crypto.createHash('sha256').update(value).digest('hex');
+}
+
+async function artifactFileBytes(root, relative) {
+  return fs.readFile(path.join(root, relative));
+}
+
+function manifestPaths(manifest) {
+  return new Set(manifest.files.map((entry) => entry.path));
+}
+
+test('combined clean source produces verified fresh and upgrade kits while retaining release runtime inventory', async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'sonuvi-installer-refresh-package-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+
+  // Use the checked-out, committed combined source and a disposable copy of
+  // the preloaded target dependencies. This exercises the release builder,
+  // rather than a fixture or a source-text-only review.
+  const dependencies = path.join(root, 'dependencies');
+  await fs.mkdir(dependencies, { recursive: true, mode: 0o700 });
+  await fs.cp(path.join(sourceRoot, 'node_modules'), path.join(dependencies, 'node_modules'), {
+    recursive: true,
+    dereference: false,
+  });
+  // The release builder strips npm command shims before packaging. Remove them
+  // here as well: host-created shim symlinks are build conveniences, not part
+  // of the target dependency inventory.
+  await fs.rm(path.join(dependencies, 'node_modules', '.bin'), { recursive: true, force: true });
+  await writeTargetDependencyMetadata({
+    dependencyRoot: dependencies,
+    packageLockPath: path.join(sourceRoot, 'package-lock.json'),
+    target: { os: 'linux', architecture: 'arm64' },
+    nodeVersion: process.version,
+    npmVersion: '10.9.9',
+    buildEnvironment: { method: 'offline-installer-refresh-package-integration' },
+  });
+
+  const built = await buildReleaseArtifact({
+    sourceWorktree: sourceRoot,
+    dependencyRoot: dependencies,
+    outputRoot: path.join(root, 'release'),
+    buildTimestamp: '2026-12-07T00:00:00.000Z',
+    builderVersion: 'installer-refresh-package-integration',
+  });
+  const verified = await verifyReleaseArtifact({ artifactRoot: built.artifactRoot });
+  assert.equal(verified.releaseId, built.releaseId);
+
+  // These are server runtime modules, so they must be recorded in the actual
+  // immutable release inventory, not merely mentioned in a source review.
+  const releasePaths = manifestPaths(built.manifest);
+  const runtimeFiles = [
+    'moode-nowplaying-api.mjs',
+    'src/lib/mpd-favorites-playlist.mjs',
+    'src/routes/favorites.routes.mjs',
+    'src/lib/mobile-home-rows.mjs',
+    'src/lib/sonuvi-gate-c-first-v2-admission-contract.mjs',
+    'src/lib/sonuvi-gate-c-bootstrap-replacement-contract.mjs',
+    'src/lib/sonuvi-gate-c-sftp-bootstrap.mjs',
+    'scripts/sonuvi-release-stage.mjs',
+  ];
+  for (const relative of runtimeFiles) {
+    assert.equal(releasePaths.has(relative), true, `${relative} is absent from the release manifest inventory`);
+    assert.deepEqual(
+      await artifactFileBytes(built.artifactRoot, relative),
+      await artifactFileBytes(sourceRoot, relative),
+      `${relative} differs between the combined source and release payload`,
+    );
+  }
+
+  const v1Root = path.join(root, 'bootstrap-kit-v1');
+  const v2Root = path.join(root, 'bootstrap-kit-v2');
+  const [v1, v2] = await Promise.all([
+    createGateCBootstrapKit({ sourceRoot, outputRoot: v1Root, releaseId: built.releaseId, keyId, trustedAnchors: anchors }),
+    createGateCUpgradeBootstrapKit({ sourceRoot, outputRoot: v2Root, releaseId: built.releaseId, keyId, trustedAnchors: anchors }),
+  ]);
+  assert.deepEqual(v1.manifest.files.map((entry) => entry.path), GATE_C_BOOTSTRAP_KIT_FILES);
+  assert.deepEqual(v2.manifest.files.map((entry) => entry.path), GATE_C_UPGRADE_BOOTSTRAP_KIT_FILES);
+  assert.equal((await verifyGateCBootstrapKit({ kitRoot: v1Root })).releaseId, built.releaseId);
+  assert.equal((await verifyGateCUpgradeBootstrapKit({ kitRoot: v2Root })).releaseId, built.releaseId);
+  assert.equal(v1.manifest.files.some((entry) => entry.path === 'scripts/sonuvi-existing-install-upgrade.mjs'), false);
+  assert.equal(v2.manifest.files.some((entry) => entry.path === 'scripts/sonuvi-existing-install-upgrade.mjs'), true);
+  assert.equal(v2.manifest.files.some((entry) => entry.path === 'src/lib/sonuvi-linux-systemd-upgrade.mjs'), true);
+
+  const [v1Archive, v2Archive] = await Promise.all([
+    archiveGateCBootstrapKit({ kitRoot: v1Root, archivePath: path.join(root, 'sonuvi-bootstrap-kit-v1.tar') }),
+    archiveGateCUpgradeBootstrapKit({ kitRoot: v2Root, archivePath: path.join(root, 'sonuvi-bootstrap-kit-v2.tar') }),
+  ]);
+  for (const archive of [v1Archive, v2Archive]) {
+    assert.ok(archive.bytes > 0);
+    assert.match(archive.sha256, /^[a-f0-9]{64}$/);
+    assert.equal(sha256(await fs.readFile(archive.archivePath)), archive.sha256);
+  }
+
+  // The one-time v1->v2 admission and ordinary v2 replacement have separate,
+  // committed capsules. Their hashes are contract pins, so this integration
+  // check catches accidental source replacement without changing their bytes.
+  assert.equal(
+    sha256(await fs.readFile(path.join(sourceRoot, 'scripts/sonuvi-sftp-bootstrap-admit-v2.sh'))),
+    GATE_C_FIRST_V2_ADMISSION_CAPSULE_SHA256,
+  );
+  assert.equal(
+    sha256(await fs.readFile(path.join(sourceRoot, 'scripts/sonuvi-sftp-bootstrap-activate-v2.sh'))),
+    GATE_C_BOOTSTRAP_REPLACEMENT_CAPSULE_SHA256,
+  );
+});
