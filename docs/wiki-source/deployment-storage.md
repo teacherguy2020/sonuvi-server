@@ -37,10 +37,10 @@ The current package identities are fixed in release publication and verifier
 pins. Do not choose an older package merely because an old runbook says
 “current.” The December 8 v1 first-install tag
 [`server-installer-2026.12.08-no-deadline-89ac715c`](https://github.com/teacherguy2020/sonuvi-server/releases/tag/server-installer-2026.12.08-no-deadline-89ac715c)
-and paired v2 existing-install tag `server-upgrade-2026.12.08-no-deadline-89ac715c` are prepared for reviewed
-source `d99a437e3c5cc131e9934a4ac49846ba832abbdb` and release `sonuvi-89ac715cd730145ffe668741ee2063cfcea0e1285beb022d4ec428aeb4c6d8cf`. Publication and anonymous
-exact-byte/signature/hash proof remain pending until their receipts are
-recorded; prepared metadata is not proof of either state.
+and paired v2 existing-install tag `server-upgrade-2026.12.08-no-deadline-89ac715c` are public for reviewed
+source `d99a437e3c5cc131e9934a4ac49846ba832abbdb` and release `sonuvi-89ac715cd730145ffe668741ee2063cfcea0e1285beb022d4ec428aeb4c6d8cf`. All sixteen assets passed anonymous
+exact-byte/signature/signer/hash/length verification. External Ubuntu CI is
+pending at this revision; native rollout remains separate.
 [`verify-public-installer.mjs`](../../scripts/verify-public-installer.mjs) and
 [`verify-public-upgrade.mjs`](../../scripts/verify-public-upgrade.mjs) carry the
 separate exact pins; only run/report anonymous download proof for a package

@@ -1,16 +1,16 @@
 # Public iOS-guided Server installation
 
-## Current package pins — 2026-12-08 (publication pending)
+## Current package pins — 2026-12-08 (published)
 
 Sonuvi Server has distinct immutable signed packages for fresh installs and
-existing-server upgrades. The package identities are prepared for publication;
-do not call either tag public or anonymously download-verified until the
-publication receipt and the matching verifier run are recorded.
+existing-server upgrades. Both releases are public; all sixteen assets passed anonymous exact-byte,
+signature, signer, hash and length verification. External Ubuntu CI remains
+pending at this documentation revision; native rollout is not implied.
 
 | Use | GitHub Release tag | Publication state | Bootstrap |
 | --- | --- | --- | --- |
-| New, clean supported Debian 13 ARM64 host | [`server-installer-2026.12.08-no-deadline-89ac715c`](https://github.com/teacherguy2020/sonuvi-server/releases/tag/server-installer-2026.12.08-no-deadline-89ac715c) | Prepared; publication/proof pending | v1 first-install kit |
-| Existing supported Server | [`server-upgrade-2026.12.08-no-deadline-89ac715c`](https://github.com/teacherguy2020/sonuvi-server/releases/tag/server-upgrade-2026.12.08-no-deadline-89ac715c) | Prepared; publication/proof pending | v2 existing-install upgrade kit |
+| New, clean supported Debian 13 ARM64 host | [`server-installer-2026.12.08-no-deadline-89ac715c`](https://github.com/teacherguy2020/sonuvi-server/releases/tag/server-installer-2026.12.08-no-deadline-89ac715c) | Public; anonymous proof passed | v1 first-install kit |
+| Existing supported Server | [`server-upgrade-2026.12.08-no-deadline-89ac715c`](https://github.com/teacherguy2020/sonuvi-server/releases/tag/server-upgrade-2026.12.08-no-deadline-89ac715c) | Public; anonymous proof passed | v2 existing-install upgrade kit |
 
 The signed artifacts target reviewed Server source `d99a437e3c5cc131e9934a4ac49846ba832abbdb`, share release ID
 `sonuvi-89ac715cd730145ffe668741ee2063cfcea0e1285beb022d4ec428aeb4c6d8cf`, and use `expiresAt: null`. This removes an installation deadline;
