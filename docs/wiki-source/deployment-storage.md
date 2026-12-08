@@ -33,22 +33,27 @@ This is a preview, not an App Store availability claim or a generic shell/Docker
 installer. Preview fixtures, successful download checks and simulator tests are
 not end-to-end clean-machine acceptance.
 
-The current signed packages are identified by their release publication and verifier
-pins. Do not choose an older package merely because an old runbook says “current.”
-[Public releases](https://github.com/teacherguy2020/sonuvi-server/releases) publish distinct
-v1 first-install (`server-installer-2026.12.05-no-deadline-7353655a`) and v2
-existing-install upgrade (`server-upgrade-2026.12.05-no-deadline-7353655a`)
-packages for reviewed source `4250069a337465aa389afc2ebe0076bbcc0fc7a1`.
+The current package identities are fixed in release publication and verifier
+pins. Do not choose an older package merely because an old runbook says
+“current.” The v1 first-install package
+[`server-installer-2026.12.07-no-deadline-54bb9c8d`](https://github.com/teacherguy2020/sonuvi-server/releases/tag/server-installer-2026.12.07-no-deadline-54bb9c8d)
+is public for reviewed source `b3cf3d5fd8fda15726e972088a24fa93909ca55a`.
+The paired v2 existing-install identity
+`server-upgrade-2026.12.07-no-deadline-54bb9c8d` is also public; all sixteen
+assets passed anonymous exact-byte, signature and hash verification. External
+Ubuntu CI remains pending at this documentation revision.
 [`verify-public-installer.mjs`](../../scripts/verify-public-installer.mjs) and
-[`verify-public-upgrade.mjs`](../../scripts/verify-public-upgrade.mjs) verify
-those separate public GitHub distributions anonymously; a runtime update does
-not automatically update either native-client pin. Signed `expiresAt: null`
-means no installation deadline; hashes, signature, independent signer pin,
-lengths, SSH trust and ownership checks remain mandatory. Pairing/session
-expiration is separate. The historical LAN listener remains only for old-client
-compatibility and is neither the public-package dependency nor retired/accepted.
-Native pins, installed clients, and clean-host/upgrade E2E remain separate
-native-owner acceptance work.
+[`verify-public-upgrade.mjs`](../../scripts/verify-public-upgrade.mjs) carry the
+separate exact pins; only run/report anonymous download proof for a package
+once its publication receipt exists. A runtime update does not automatically
+update either native-client pin. Signed `expiresAt: null` means no installation
+deadline; hashes, signature, independent signer pin, lengths, SSH trust and
+ownership checks remain mandatory. Pairing/session expiration is separate. The
+historical LAN listener was retired after prior client migration and acceptance;
+do not restart it. Neither public package depends on a personal Mac or
+OpenClaw conversation. Native pins, installed
+clients, and clean-host/upgrade E2E remain separate native-owner acceptance
+work.
 
 ## Runtime, update, rollback and recovery
 

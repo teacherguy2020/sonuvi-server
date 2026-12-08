@@ -587,9 +587,15 @@ Observed request-shape examples with high confidence:
 
 ## Family: favorites / recents / browse helpers
 
-Favorites owner in `moode-nowplaying-api.mjs`:
+Favorites are registered by `moode-nowplaying-api.mjs` through the shared
+`src/routes/favorites.routes.mjs` handler:
 - `POST /favorites/toggle`
 - `POST /favorite/current`
+
+The configured MPD stored playlist is the Favorites authority. A serialized
+read/modify/write/readback operation in `src/lib/mpd-favorites-playlist.mjs`
+uses `listplaylistinfo`, `playlistadd`, and `playlistdelete`; it does not alter
+the active playback queue.
 
 Recent/browse helpers in `src/routes/config.browse.routes.mjs`:
 - `GET /recent/albums`

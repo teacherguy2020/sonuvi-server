@@ -1,49 +1,52 @@
 # Public iOS-guided Server installation
 
-## Current — 2026-12-05
+## Current — 2026-12-07
 
-Sonuvi Server publishes two distinct immutable signed packages on public GitHub
-Releases. Anonymous HTTPS retrieval no longer depends on a maintainer Mac or an
-OpenClaw listener:
+Sonuvi Server has distinct immutable signed packages for fresh installs and
+existing-server upgrades. Both releases below are public and anonymously
+download-verified; native pin refresh and rollout remain pending.
 
-| Use | GitHub Release tag | Bootstrap |
-| --- | --- | --- |
-| New, clean supported Debian 13 ARM64 host | [`server-installer-2026.12.05-no-deadline-7353655a`](https://github.com/teacherguy2020/sonuvi-server/releases/tag/server-installer-2026.12.05-no-deadline-7353655a) | v1 first-install kit |
-| Existing supported Server | [`server-upgrade-2026.12.05-no-deadline-7353655a`](https://github.com/teacherguy2020/sonuvi-server/releases/tag/server-upgrade-2026.12.05-no-deadline-7353655a) | v2 existing-install upgrade kit |
+| Use | GitHub Release tag | Publication state | Bootstrap |
+| --- | --- | --- | --- |
+| New, clean supported Debian 13 ARM64 host | [`server-installer-2026.12.07-no-deadline-54bb9c8d`](https://github.com/teacherguy2020/sonuvi-server/releases/tag/server-installer-2026.12.07-no-deadline-54bb9c8d) | Public | v1 first-install kit |
+| Existing supported Server | [`server-upgrade-2026.12.07-no-deadline-54bb9c8d`](https://github.com/teacherguy2020/sonuvi-server/releases/tag/server-upgrade-2026.12.07-no-deadline-54bb9c8d) | Public | v2 existing-install upgrade kit |
 
-Both releases target reviewed Server source
-`4250069a337465aa389afc2ebe0076bbcc0fc7a1`, share release ID
-`sonuvi-7353655ad9f24f03943e6d52add33213ac2bd66941d0bb312487320588ea3354`,
-and have signed `expiresAt: null`. This removes an installation deadline; it
-does not relax signer, signature, manifest, archive/kit hash, length, SSH host
-identity, ownership, pairing, or activation protections.
+The signed artifacts target reviewed Server source
+`b3cf3d5fd8fda15726e972088a24fa93909ca55a`, share release ID
+`sonuvi-54bb9c8d0af23ef040351b159e975cb8a5af1421258e408965af9c2075fecc3c`,
+and use `expiresAt: null`. This removes an installation deadline; it does not
+relax signer, signature, manifest, archive/kit hash, length, SSH host identity,
+ownership, pairing, or activation protections.
 
-The old LAN listener remains running only for compatibility with older compiled
-clients. It is not the production upgrade dependency for these published
-packages, is not retired by this change, and has not been accepted as retired.
-Do not substitute one package for the other, unpack a first-install archive over
-an existing Server, or use GitHub's automatic **Source code** archives.
+The old LAN listener was retired after the prior client migration and
+acceptance. Do not restart it: neither distribution depends on a personal Mac
+or OpenClaw conversation. Do not substitute
+one package for the other, unpack a first-install archive over an existing
+Server, or use GitHub's automatic **Source code** archives.
 
 ## Installation boundaries
 
 1. For a first install, prepare a clean supported Debian 13 ARM64 host with
    reachable SSH and administrator/sudo access. The mobile device must be able
    to reach that host.
-2. For an existing Server, use only the v2 upgrade path for its exact published
-   package; preserve its guarded activation and recovery flow.
-3. Native clients must use their own compiled pins and authenticate the exact
+2. For an existing Server, use only the exact published v2 package through
+   its guarded upgrade path and recovery flow.
+3. The one-time v1-to-v2 admission remains pinned to the historical December 1
+   v1 and December 5 v2 candidate; it is not repinned to December 7. Once
+   admitted, ordinary v2 replacement reaches this December 7 v2 kit.
+4. Native clients must use their own compiled pins and authenticate the exact
    release before transfer/activation. Native pin updates, installed-client
    confirmation, and full end-to-end first-install/upgrade acceptance remain
    pending the native-owner handoff; publication alone is not that acceptance.
 
-## Published identity
+## Pinned identity
 
 | Field | v1 first install | v2 existing-install upgrade |
 | --- | --- | --- |
-| ARM64 archive | `8682f068a529dd570c8566d351540c04f4c275595b4a069c7218cc6b5ef9eaea` / `54105088` bytes | same archive / length |
-| Manifest | `409e42f2b1314dd6baaa6434961f2e6214fb79d9f5956b4adaa532394260c912` | same manifest |
-| Bootstrap | `82d7e59a7d188ca0a20e84caf24542b1658672cbf25eab4b19733d5bd8fc8e4d` / `199680` bytes | `4a50e64e87ab95a4823316b47b63924e3c91bfb607a5dd1ce92255f065c708f1` / `293376` bytes (`sonuvi.gate-c-bootstrap-kit.v2`) |
-| Envelope | `24756d8c7275f1dcce7847fc265f942bb4b18d5fa71454e75b454207c0154529` | `fb7e3d043f663f5fb4e61d8b0475f3a53bbc7e9bf4f00205631e347fedd7aca7` |
+| ARM64 archive | `0df7f5f82436999bebf3f4a30fa3b1c97270a0642120039bbdcc7c7931e1e3fd` / `54152192` bytes | same archive / length |
+| Manifest | `41fd8526c3ff5494a535aad58c64ffee6168a7bdfd461900b1a89fb18c3f7697` | same manifest |
+| Bootstrap | `ec489381781c85216b6ec57ad762af65bc21dfd8f3146a1f6504fd79281b4816` / `199680` bytes | `0f329e1ffa47153377834cc912b04ea85dd91f3794f97d38e53924fe48f18f11` / `293376` bytes (`sonuvi.gate-c-bootstrap-kit.v2`) |
+| Envelope | `ebcb7107dae2db792aac5509ed6149cb7d2ed67a97856f66590f7259fafc7a32` | `7be081be9112269f24eaaf873a1de37715f9997deb309faaace4383edb56724c` |
 | Ed25519 signer SPKI SHA-256 | `w7kQBpYG5LGnoJvbAdiN1O7pde8QZkdEoJU0sIFjYkg` | same signer |
 
 ## Anonymous release verification
@@ -55,11 +58,13 @@ node scripts/verify-public-installer.mjs
 node scripts/verify-public-upgrade.mjs
 ```
 
-Each verifier downloads its eight fixed release assets anonymously, accepts only
-HTTPS GitHub release-CDN redirects, omits credentials/cookies, uses bounded
-transfer/time limits, verifies the signed envelope against the independently
-pinned signer, requires `expiresAt: null`, and validates the manifest plus exact
-archive/kit hashes and lengths. Neither verifier contacts an installation target.
-The **Public installer downloads** GitHub Actions workflow runs both proofs on
-external Ubuntu runners. These checks do not replace native-client or clean-host
-end-to-end acceptance.
+Each verifier is pinned to eight exact release assets, accepts only HTTPS GitHub
+release-CDN redirects, omits credentials/cookies, uses bounded transfer/time
+limits, verifies the signed envelope against the independently pinned signer,
+requires `expiresAt: null`, and validates manifest plus exact archive/kit hashes
+and lengths. Neither verifier contacts an installation target.
+
+Both flavors passed anonymous download verification for all sixteen assets.
+External Ubuntu CI remains pending at this documentation revision; record its
+receipt before claiming that proof. These checks do not replace native-client
+or clean-host end-to-end acceptance.

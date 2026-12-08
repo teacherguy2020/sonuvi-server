@@ -7,16 +7,23 @@ import test from 'node:test';
 import {
   GATE_C_SFTP_BOOTSTRAP_ACTIVATOR_SHA256,
   GATE_C_SFTP_BOOTSTRAP_CONTRACT,
+  GATE_C_SFTP_FIRST_V2_ADMISSION_ACTIVATOR_SHA256,
   GATE_C_SFTP_UPGRADE_BOOTSTRAP_ACTIVATOR_SHA256,
   GATE_C_SFTP_UPGRADE_BOOTSTRAP_CONTRACT,
   assertGateCSftpBootstrapEntry,
   assertGateCSftpUpgradeBootstrapEntry,
   gateCSftpBootstrapActivationCommand,
+  gateCSftpFirstV2AdmissionCommand,
   gateCSftpUpgradeBootstrapActivationCommand,
   normalizeGateCSftpBootstrapTransfer,
   normalizeGateCSftpHomeDirectory,
   normalizeGateCSftpUpgradeBootstrapTransfer,
 } from '../src/lib/sonuvi-gate-c-sftp-bootstrap.mjs';
+
+import {
+  GATE_C_FIRST_V2_ADMISSION_V1_BASELINE,
+  GATE_C_FIRST_V2_ADMISSION_V2_CANDIDATE,
+} from '../src/lib/sonuvi-gate-c-first-v2-admission-contract.mjs';
 
 const sha256 = 'a'.repeat(64);
 const replacementRequest = Object.freeze({
@@ -155,4 +162,27 @@ test('Gate C upgrade capsule command binds target, releases, kit digest, signed 
   assert.throws(() => gateCSftpUpgradeBootstrapActivationCommand({ ...replacementRequest, operationId: 'x;id' }), /operation ID/);
   const source = await fs.readFile(path.resolve('scripts/sonuvi-sftp-bootstrap-activate-v2.sh'));
   assert.equal(crypto.createHash('sha256').update(source).digest('hex'), GATE_C_SFTP_UPGRADE_BOOTSTRAP_ACTIVATOR_SHA256);
+});
+
+
+test('Gate C first-v2 admission has a separate pinned capsule and never aliases v1 to replacement', async () => {
+  const firstRequest = {
+    operation: 'admit_first_v2_bootstrap_kit',
+    operationId: 'bfa_11111111-1111-4111-8111-111111111111',
+    targetIdentity: 'sonuvi-target-v1-' + 'b'.repeat(64),
+    sshUser: 'sonuvi-test',
+    expectedServerReleaseId: GATE_C_FIRST_V2_ADMISSION_V1_BASELINE.releaseId,
+    expectedV1BootstrapReleaseId: GATE_C_FIRST_V2_ADMISSION_V1_BASELINE.releaseId,
+    expectedV1BootstrapKitSHA256: GATE_C_FIRST_V2_ADMISSION_V1_BASELINE.kitSHA256,
+    replacementReleaseId: GATE_C_FIRST_V2_ADMISSION_V2_CANDIDATE.releaseId,
+    replacementKitSHA256: GATE_C_FIRST_V2_ADMISSION_V2_CANDIDATE.kitSHA256,
+    replacementKitBytes: GATE_C_FIRST_V2_ADMISSION_V2_CANDIDATE.kitBytes,
+    v1Envelope: replacementRequest.envelope,
+    envelope: replacementRequest.envelope,
+  };
+  const command = gateCSftpFirstV2AdmissionCommand(firstRequest);
+  assert.ok(command.startsWith("/usr/bin/sudo -S -k -p '' -- /bin/sh -s -- admit_first_v2_bootstrap_kit "));
+  assert.equal(command.includes('replace_bootstrap_kit'), false);
+  const source = await fs.readFile(path.resolve('scripts/sonuvi-sftp-bootstrap-admit-v2.sh'));
+  assert.equal(crypto.createHash('sha256').update(source).digest('hex'), GATE_C_SFTP_FIRST_V2_ADMISSION_ACTIVATOR_SHA256);
 });

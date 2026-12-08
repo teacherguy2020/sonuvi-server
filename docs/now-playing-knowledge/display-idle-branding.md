@@ -16,5 +16,19 @@ read failures retain the last known strings. Defaults match the Display plugin:
 Sonuvi / Ready to play. This does not change moOde DPMS blanking or LED behavior,
 and it does not repair a stale active Mills session.
 
+MPD transport authority: a valid MPD `status` with an empty `currentsong` is
+not an outage. A fresh `stop`/`idle` response clears prior track metadata and
+returns a neutral idle payload even if queue entries remain. A fresh `pause`
+keeps a valid MPD track's artwork but overrides its state to `pause`; stale
+flags are not carried forward. A protocol or connection failure still uses the
+normal unavailable/stale path and never manufactures a stop. Qobuz, UPnP,
+AirPlay, Mills, and Mac Music retain their earlier source precedence.
+
 Regression: `test/display-idle-browser.test.mjs` exercises actual page assets
-with all network calls intercepted, never live playback. Deployment is separate.
+with all network calls intercepted, and
+`test/mpd-now-playing-transport.test.mjs` exercises the MPD transport helper
+for completion, pause, resume, cold queue, and non-MPD ownership.
+`test/now-playing-mpd-transport.routes.test.mjs` starts the actual local
+`/now-playing` route against fake MPD and metadata endpoints to cover completion,
+pause, resume, and a genuine MPD protocol failure. No live playback is used.
+Deployment is separate.
