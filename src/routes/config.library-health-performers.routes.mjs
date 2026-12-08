@@ -1,8 +1,26 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { MPD_HOST, MOODE_SSH_HOST, MOODE_SSH_USER } from '../config.mjs';
+import { requestMoodeMetadata } from '../lib/moode-metadata.mjs';
 
 const execFileP = promisify(execFile);
+const metadataWriteLocks = new Map();
+
+async function withMetadataWriteLock(file, operation) {
+  const previous = metadataWriteLocks.get(file) || Promise.resolve();
+  let release;
+  const current = new Promise((resolve) => { release = resolve; });
+  metadataWriteLocks.set(file, current);
+  await previous;
+  try { return await operation(); } finally {
+    release();
+    if (metadataWriteLocks.get(file) === current) metadataWriteLocks.delete(file);
+  }
+}
+
+function safeMetadataError(error) {
+  return String(error?.message || error || 'metadata write failed').replace(/[\x00-\x1f\x7f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 240) || 'metadata write failed';
+}
 
 function sshArgsFor(user, host, extra = []) {
   return [
@@ -26,7 +44,7 @@ async function sshBashLc({ user, host, script, timeoutMs = 20000, maxBuffer = 10
 }
 
 export function registerConfigLibraryHealthPerformersRoutes(app, deps) {
-  const { requireTrackKey, log } = deps;
+  const { requireTrackKey, log, metadataTransport = requestMoodeMetadata, execFileP: runExecFile = execFileP } = deps;
 
   app.get('/config/library-health/album-performers-suggest', async (req, res) => {
     try {
@@ -367,90 +385,54 @@ export function registerConfigLibraryHealthPerformersRoutes(app, deps) {
       const defaultValueRaw = String(req.body?.value ?? '');
       const clearWhenEmpty = !!req.body?.clearWhenEmpty;
       const perTrackRaw = Array.isArray(req.body?.perTrack) ? req.body.perTrack : [];
-
       if (!folderWanted) return res.status(400).json({ ok: false, error: 'folder is required' });
-      if (!tag) return res.status(400).json({ ok: false, error: 'tag is required' });
-      if (!/^[A-Z0-9_:-]+$/.test(tag)) return res.status(400).json({ ok: false, error: 'tag contains unsupported characters' });
-      if (!clearWhenEmpty && !String(defaultValueRaw || '').trim() && !perTrackRaw.length) {
-        return res.status(400).json({ ok: false, error: 'value or perTrack is required' });
-      }
+      if (!/^[A-Z0-9_:-]{1,64}$/.test(tag)) return res.status(400).json({ ok: false, error: 'tag contains unsupported characters' });
+      if (!clearWhenEmpty && !String(defaultValueRaw || '').trim() && !perTrackRaw.length) return res.status(400).json({ ok: false, error: 'value or perTrack is required' });
 
-      const isAudio = (f) => /\.(flac|mp3|m4a|aac|ogg|opus|wav|aiff|alac|dsf|wv|ape)$/i.test(String(f || ''));
-      const folderOf = (file) => {
-        const s = String(file || '');
-        const i = s.lastIndexOf('/');
-        return i > 0 ? s.slice(0, i) : '(root)';
-      };
-
+      const isAudio = (file) => /\.(flac|mp3|m4a|aac|ogg|opus|wav|aiff|alac|dsf|wv|ape)$/i.test(String(file || ''));
+      const folderOf = (file) => { const at = String(file || '').lastIndexOf('/'); return at > 0 ? String(file).slice(0, at) : '(root)'; };
       const mpdHost = String(MPD_HOST || 'moode.local');
-      const { stdout } = await execFileP('mpc', ['-h', mpdHost, '-f', '%file%', 'listall'], { maxBuffer: 64 * 1024 * 1024 });
-      const files = String(stdout || '').split(/\r?\n/).map((x) => x.trim()).filter((f) => f && isAudio(f)).filter((f) => {
-        const ff = folderOf(f);
-        return ff === folderWanted || ff.startsWith(`${folderWanted}/`);
+      const { stdout } = await runExecFile('mpc', ['-h', mpdHost, '-f', '%file%', 'listall'], { maxBuffer: 64 * 1024 * 1024 });
+      const files = String(stdout || '').split(/\r?\n/).map((value) => value.trim()).filter((file) => file && isAudio(file)).filter((file) => {
+        const found = folderOf(file); return found === folderWanted || found.startsWith(`${folderWanted}/`);
       });
-
       const allowedFiles = new Set(files);
-      const perTrackMap = new Map();
-      for (const it of perTrackRaw) {
-        const f = String(it?.file || '').trim();
-        if (!f || !allowedFiles.has(f)) continue;
-        perTrackMap.set(f, String(it?.value ?? ''));
+      const perTrack = new Map();
+      for (const item of perTrackRaw) {
+        const file = String(item?.file || '').trim();
+        if (allowedFiles.has(file)) perTrack.set(file, String(item?.value ?? ''));
       }
 
-      const defaultValue = String(defaultValueRaw ?? '');
-      const targets = files.map((f) => ({
-        file: f,
-        value: perTrackMap.has(f) ? String(perTrackMap.get(f) ?? '') : defaultValue,
-      }));
-
-      const musicRoot = String(process.env.MPD_MUSIC_ROOT || '/var/lib/mpd/music').replace(/\/$/, '');
-      let updated = 0;
-      let skipped = 0;
+      let updated = 0; let skipped = 0; let unsupported = 0; let failed = 0;
       const errors = [];
-
-      for (const t of targets) {
-        if (!/\.flac$/i.test(t.file)) { skipped += 1; continue; }
-        const rawVal = String(t.value ?? '');
-        const val = rawVal.trim();
-        if (!val && !clearWhenEmpty) { skipped += 1; continue; }
-
-        const full = `${musicRoot}/${t.file}`;
-        const pQ = shQuoteArg(full);
-        const removeCmd = `sudo metaflac --remove-tag=${tag} ${pQ}`;
-        const setCmd = val ? `sudo metaflac --set-tag=${shQuoteArg(`${tag}=${rawVal}`)} ${pQ}` : ':';
-        const script = [
-          `if ! sudo test -f ${pQ}; then echo MISS; exit 3; fi`,
-          removeCmd,
-          setCmd,
-          'echo OK',
-        ].join('; ');
-
+      for (const file of files) {
+        if (!/\.flac$/i.test(file)) { unsupported += 1; continue; }
+        const value = perTrack.has(file) ? perTrack.get(file) : defaultValueRaw;
+        if (!String(value).trim() && !clearWhenEmpty) { skipped += 1; continue; }
         try {
-          const { stdout: outStd } = await sshBashLc({
-            user: String(MOODE_SSH_USER || 'moode'),
-            host: String(MOODE_SSH_HOST || MPD_HOST || 'moode.local'),
-            script,
-            timeoutMs: 12000,
-          });
-          const out = String(outStd || '').trim();
-          if (out.includes('OK')) updated += 1;
-          else {
-            skipped += 1;
-            if (errors.length < 40) errors.push({ file: t.file, error: out || 'apply failed' });
-          }
-        } catch (e) {
-          skipped += 1;
-          if (errors.length < 40) errors.push({ file: t.file, error: e?.message || String(e) });
+          await withMetadataWriteLock(file, () => metadataTransport({ operation: 'write', file, tag, value: String(value) }, {
+            env: process.env,
+            profileDefaults: { host: String(MOODE_SSH_HOST || MPD_HOST || 'moode.local'), user: String(MOODE_SSH_USER || 'moode') },
+          }));
+          updated += 1;
+        } catch (error) {
+          failed += 1;
+          if (errors.length < 40) errors.push({ file, error: safeMetadataError(error) });
         }
       }
-
       if (updated > 0) {
-        try { await execFileP('mpc', ['-h', mpdHost, 'update', folderWanted]); } catch {}
+        try { await runExecFile('mpc', ['-h', mpdHost, 'update', folderWanted]); } catch (error) {
+          if (errors.length < 40) errors.push({ file: '', error: `MPD refresh failed: ${safeMetadataError(error)}` });
+        }
       }
-
-      return res.json({ ok: true, folder: folderWanted, tag, updated, skipped, total: targets.length, errors });
-    } catch (e) {
-      return res.status(500).json({ ok: false, error: e?.message || String(e) });
+      const total = files.length;
+      const partial = updated > 0 && failed > 0;
+      const ok = updated > 0 && failed === 0;
+      const body = { ok, partial, folder: folderWanted, tag, updated, skipped, unsupported, failed, total, errors };
+      if (!ok) return res.status(partial ? 207 : (failed > 0 ? 502 : 422)).json(body);
+      return res.json(body);
+    } catch (error) {
+      return res.status(500).json({ ok: false, partial: false, error: safeMetadataError(error) });
     }
   });
 }

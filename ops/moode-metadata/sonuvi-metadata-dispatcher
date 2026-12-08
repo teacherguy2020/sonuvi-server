@@ -1,0 +1,5 @@
+#!/bin/sh
+# Install root:root 0755. This is the forced command for the dedicated metadata key.
+set -eu
+[ "${SSH_ORIGINAL_COMMAND-}" = "sonuvi-metadata-v1" ] || exit 126
+exec /usr/bin/sudo -n /usr/local/lib/sonuvi/moode-metadata-helper.py

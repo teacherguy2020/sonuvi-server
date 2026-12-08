@@ -1907,7 +1907,7 @@ async function loadAlbumMetadata(){
     out.innerHTML = rows.length ? `
       <table>
         <thead><tr><th>#</th><th>Title</th><th>Artist</th><th>Album</th><th>Date</th><th>Genre</th><th>Rating</th><th>File</th><th>Override value</th><th>Full tags</th></tr></thead>
-        <tbody>${rows.map((x)=>`<tr><td>${esc(x.track||'')}</td><td>${esc(x.title||'')}</td><td>${esc(x.artist||'')}</td><td>${esc(x.album||'')}</td><td>${esc(x.date||'')}</td><td>${esc(x.genre||'')}</td><td><select class="albumTrackRating" data-file="${esc(x.file||'')}" data-prev-rating="${Number(x.rating||0)}" style="min-width:64px;"><option value="0" ${Number(x.rating||0)===0?'selected':''}>0</option><option value="1" ${Number(x.rating||0)===1?'selected':''}>1</option><option value="2" ${Number(x.rating||0)===2?'selected':''}>2</option><option value="3" ${Number(x.rating||0)===3?'selected':''}>3</option><option value="4" ${Number(x.rating||0)===4?'selected':''}>4</option><option value="5" ${Number(x.rating||0)===5?'selected':''}>5</option></select></td><td>${esc(x.file||'')}</td><td><input type="text" class="albumTagOverride" data-file="${esc(x.file||'')}" placeholder="Optional per-track override"></td><td>${x.metaflac ? `<details><summary>show tags</summary><pre style="white-space:pre-wrap;max-width:560px;max-height:260px;overflow:auto;">${esc(x.metaflac)}</pre></details>` : '<span class="muted">(not flac/no data)</span>'}</td></tr>`).join('')}</tbody>
+        <tbody>${rows.map((x)=>`<tr><td>${esc(x.track||'')}</td><td>${esc(x.title||'')}</td><td>${esc(x.artist||'')}</td><td>${esc(x.album||'')}</td><td>${esc(x.date||'')}</td><td>${esc(x.genre||'')}</td><td><select class="albumTrackRating" data-file="${esc(x.file||'')}" data-prev-rating="${Number(x.rating||0)}" style="min-width:64px;"><option value="0" ${Number(x.rating||0)===0?'selected':''}>0</option><option value="1" ${Number(x.rating||0)===1?'selected':''}>1</option><option value="2" ${Number(x.rating||0)===2?'selected':''}>2</option><option value="3" ${Number(x.rating||0)===3?'selected':''}>3</option><option value="4" ${Number(x.rating||0)===4?'selected':''}>4</option><option value="5" ${Number(x.rating||0)===5?'selected':''}>5</option></select></td><td>${esc(x.file||'')}</td><td><input type="text" class="albumTagOverride" data-file="${esc(x.file||'')}" placeholder="Optional per-track override"></td><td>${x.metaflac ? `<details><summary>show tags</summary><pre style="white-space:pre-wrap;max-width:560px;max-height:260px;overflow:auto;">${esc(x.metaflac)}</pre></details>` : (x.metadataReadError ? `<span class="muted">(tag read failed: ${esc(x.metadataReadError)})</span>` : (/\.flac$/i.test(String(x.file||'')) ? '<span class="muted">(no tags)</span>' : '<span class="muted">(not FLAC)</span>'))}</td></tr>`).join('')}</tbody>
       </table>
     ` : '<div class="muted">No tracks in this album folder.</div>';
     setAlbumTagStatus('');
@@ -2053,9 +2053,16 @@ async function applyAlbumTagOverwrite() {
       body: JSON.stringify({ folder, tag, value: albumValue, clearWhenEmpty, perTrack }),
     });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok || !j?.ok) throw new Error(j?.error || `HTTP ${r.status}`);
     const errN = Array.isArray(j.errors) ? j.errors.length : 0;
-    const msg = `Tag overwrite applied: updated ${Number(j.updated || 0)}/${Number(j.total || 0)}, skipped ${Number(j.skipped || 0)}${errN ? `, errors ${errN}` : ''}.`;
+    const firstError = errN ? ` First error: ${String(j.errors[0]?.error || 'metadata write failed').replace(/[\x00-\x1f\x7f]/g, ' ').slice(0, 180)}` : '';
+    if (j?.partial) {
+      const msg = `Tag overwrite partially applied: updated ${Number(j.updated || 0)}/${Number(j.total || 0)}, failed ${Number(j.failed || errN)}, skipped ${Number(j.skipped || 0)}.${firstError} Your entered overrides were kept.`;
+      setAlbumTagStatus(msg);
+      setAlbumMetaStatus(msg);
+      return;
+    }
+    if (!r.ok || !j?.ok) throw new Error(j?.error || firstError.trim() || `HTTP ${r.status}`);
+    const msg = `Tag overwrite applied and verified: updated ${Number(j.updated || 0)}/${Number(j.total || 0)}, skipped ${Number(j.skipped || 0)}, unsupported ${Number(j.unsupported || 0)}.`;
     setAlbumTagStatus(msg);
     setAlbumMetaStatus(msg);
     await loadAlbumMetadata();
