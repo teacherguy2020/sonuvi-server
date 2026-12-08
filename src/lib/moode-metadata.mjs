@@ -36,15 +36,20 @@ export function validateMetadataRequest(input) {
 
 function metadataProfile({ env, statePaths, profileDefaults }) {
   const root = path.join(statePaths.secretsRoot, 'metadata-ssh');
+  const user = text(env.SONUVI_MOODE_METADATA_USER);
+  // This account is deliberately independent from MOODE_SSH_USER, which is
+  // also used by display and legacy integrations.
+  if (!user) throw new Error('Dedicated moOde metadata account is not configured');
   return resolveMoodeSshProfile({
     env: {
       ...env,
+      MOODE_SSH_USER: user,
       SONUVI_MOODE_SSH_ROOT: root,
       SONUVI_MOODE_SSH_IDENTITY: path.join(root, 'metadata_ed25519'),
       SONUVI_MOODE_SSH_KNOWN_HOSTS: path.join(root, 'known_hosts'),
     },
     statePaths,
-    profileDefaults,
+    profileDefaults: { ...profileDefaults, user },
   });
 }
 

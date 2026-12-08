@@ -410,10 +410,11 @@ export function registerConfigLibraryHealthPerformersRoutes(app, deps) {
         const value = perTrack.has(file) ? perTrack.get(file) : defaultValueRaw;
         if (!String(value).trim() && !clearWhenEmpty) { skipped += 1; continue; }
         try {
-          await withMetadataWriteLock(file, () => metadataTransport({ operation: 'write', file, tag, value: String(value) }, {
+          const reply = await withMetadataWriteLock(file, () => metadataTransport({ operation: 'write', file, tag, value: String(value) }, {
             env: process.env,
             profileDefaults: { host: String(MOODE_SSH_HOST || MPD_HOST || 'moode.local'), user: String(MOODE_SSH_USER || 'moode') },
           }));
+          if (!reply || reply.ok !== true || reply.verified !== true) throw new Error('metadata write was not verified');
           updated += 1;
         } catch (error) {
           failed += 1;

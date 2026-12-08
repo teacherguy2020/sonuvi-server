@@ -10,6 +10,8 @@ import sys
 
 CONTRACT = 'sonuvi.moode-metadata.v1'
 ROOT = '/var/lib/mpd/music'
+USB_MOUNT = 'USB'
+USB_MEDIA_ROOT = '/media'
 METAFLAC = '/usr/bin/metaflac'
 MAX_INPUT = 12 * 1024
 MAX_VALUE = 4096
@@ -24,8 +26,18 @@ def fail(message, code=2):
     raise SystemExit(code)
 
 def read_request():
-    data = os.read(0, MAX_INPUT + 1)
-    if len(data) > MAX_INPUT: raise ProtocolError('request too large')
+    # A pipe/SSH channel is a byte stream: one read is not one request.  Keep
+    # reading through EOF so a fragmented line is accepted but a second line
+    # or trailing bytes are never silently ignored.
+    data = bytearray()
+    while True:
+        chunk = os.read(0, min(4096, MAX_INPUT + 1 - len(data)))
+        if not chunk:
+            break
+        data.extend(chunk)
+        if len(data) > MAX_INPUT:
+            raise ProtocolError('request too large')
+    data = bytes(data)
     if not data.endswith(b'\n') or b'\n' in data[:-1]: raise ProtocolError('request must be one JSON line')
     try: request = json.loads(data)
     except Exception as error: raise ProtocolError('invalid JSON') from error
@@ -40,73 +52,148 @@ def read_request():
     elif 'value' in request: raise ProtocolError('read request cannot contain value')
     return request
 
-def open_library_file(relative):
-    root = os.path.realpath(ROOT)
-    if root != ROOT or not os.path.isdir(root): raise ProtocolError('music root unavailable')
-    current = os.open(ROOT, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+def open_library_file(relative, writable=False):
+    # moOde's standard topology has a root-owned /var/lib/mpd/music/USB
+    # symlink to /media.  Accept only that exact, fixed mapping; every other
+    # component is opened with O_NOFOLLOW.
     try:
-        for component in relative.split('/')[:-1]:
-            next_fd = os.open(component, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=current)
-            os.close(current); current = next_fd
-        fd = os.open(relative.split('/')[-1], os.O_RDWR | os.O_NOFOLLOW, dir_fd=current)
-    finally:
-        os.close(current)
+        root_info = os.lstat(ROOT)
+        if stat.S_ISLNK(root_info.st_mode) or not stat.S_ISDIR(root_info.st_mode) or os.path.realpath(ROOT) != ROOT:
+            raise ProtocolError('music root unavailable')
+        pieces = relative.split('/')
+        root_fd = None
+        if pieces[0] == USB_MOUNT:
+            usb = os.path.join(ROOT, USB_MOUNT)
+            usb_info = os.lstat(usb)
+            if not stat.S_ISLNK(usb_info.st_mode) or usb_info.st_uid != 0 or os.readlink(usb) != USB_MEDIA_ROOT or os.path.realpath(usb) != USB_MEDIA_ROOT:
+                raise ProtocolError('USB library mapping unavailable')
+            media_info = os.stat(USB_MEDIA_ROOT)
+            if not stat.S_ISDIR(media_info.st_mode) or media_info.st_uid != 0:
+                raise ProtocolError('USB library mapping unavailable')
+            root_fd = os.open(USB_MEDIA_ROOT, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+            pieces = pieces[1:]
+        else:
+            root_fd = os.open(ROOT, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        if not pieces:
+            raise ProtocolError('invalid library path')
+        current = root_fd
+        root_fd = None
+        try:
+            for component in pieces[:-1]:
+                next_fd = os.open(component, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=current)
+                os.close(current)
+                current = next_fd
+            entry = os.stat(pieces[-1], dir_fd=current, follow_symlinks=False)
+            if not stat.S_ISREG(entry.st_mode) or entry.st_nlink != 1:
+                raise ProtocolError('unsafe FLAC file')
+            flags = (os.O_RDWR if writable else os.O_RDONLY) | os.O_NOFOLLOW
+            fd = os.open(pieces[-1], flags, dir_fd=current)
+        finally:
+            os.close(current)
+    except OSError as error:
+        raise ProtocolError('library file unavailable') from error
     info = os.fstat(fd)
-    if not stat.S_ISREG(info.st_mode): os.close(fd); raise ProtocolError('not a regular FLAC file')
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+        os.close(fd)
+        raise ProtocolError('unsafe FLAC file')
     return fd
 
+def inherited_fds(args):
+    descriptors = []
+    for value in args:
+        match = re.fullmatch(r'/proc/self/fd/(\d+)', str(value))
+        if match:
+            descriptors.append(int(match.group(1)))
+    if not descriptors:
+        raise ProtocolError('invalid metadata file descriptor')
+    return tuple(sorted(set(descriptors)))
+
 def run(args):
-    completed = subprocess.run([METAFLAC, *args], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=15, check=False)
+    completed = subprocess.run([METAFLAC, *args], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=15, check=False, pass_fds=inherited_fds(args))
     if len(completed.stdout) > MAX_OUTPUT: raise ProtocolError('metaflac output too large')
     if completed.returncode != 0: raise ProtocolError('metaflac failed')
     return completed.stdout.decode('utf-8', 'strict')
 
-def all_tags(fd_path):
-    tags = run(['--no-utf8-convert', '--export-tags-to=-', fd_path]).splitlines()
+class LibraryFile:
+    # Re-open and revalidate after every metaflac invocation.  metaflac may
+    # atomically replace a file; retaining only the original descriptor would
+    # otherwise read an unlinked old inode after a successful update.
+    def __init__(self, relative, writable):
+        self.relative = relative
+        self.writable = writable
+        self.fd = None
+        self.refresh()
+
+    @property
+    def path(self):
+        return '/proc/self/fd/%d' % self.fd
+
+    def refresh(self):
+        next_fd = open_library_file(self.relative, writable=self.writable)
+        # flock is associated with an open file description.  Release the old
+        # descriptor before locking a just-reopened same inode, otherwise a
+        # non-replacing metaflac call can deadlock on our own lock.
+        previous = self.fd
+        if previous is not None:
+            os.close(previous)
+        self.fd = next_fd
+        fcntl.flock(next_fd, fcntl.LOCK_EX if self.writable else fcntl.LOCK_SH)
+
+    def run(self, arguments):
+        result = run([*arguments, self.path])
+        self.refresh()
+        return result
+
+    def close(self):
+        if self.fd is not None:
+            os.close(self.fd)
+            self.fd = None
+
+def all_tags(library_file):
+    tags = library_file.run(['--no-utf8-convert', '--export-tags-to=-']).splitlines()
     if any(any(ord(ch) < 32 or ord(ch) == 127 for ch in line) for line in tags): raise ProtocolError('invalid tag output')
     return tags
 
-def values_for(fd_path, tag):
-    output = '\n'.join(all_tags(fd_path))
+def values_for(library_file, tag):
+    output = '\n'.join(all_tags(library_file))
     prefix = tag + '='
     return [line[len(prefix):] for line in output.splitlines() if line.upper().startswith(prefix)]
 
-def replace_values(fd_path, tag, values):
-    run(['--remove-tag=' + tag, fd_path])
-    for value in values: run(['--set-tag=' + tag + '=' + value, fd_path])
+def replace_values(library_file, tag, values):
+    library_file.run(['--remove-tag=' + tag])
+    for value in values: library_file.run(['--set-tag=' + tag + '=' + value])
 
 def main():
     try: request = read_request()
     except ProtocolError as error: fail(str(error))
-    try: fd = open_library_file(request['file'])
-    except ProtocolError as error: fail(str(error))
-    fd_path = '/proc/self/fd/%d' % fd
+    library_file = None
     try:
-        fcntl.flock(fd, fcntl.LOCK_EX if request['operation'] == 'write' else fcntl.LOCK_SH)
+        library_file = LibraryFile(request['file'], writable=request['operation'] == 'write')
         if request['operation'] == 'read-all':
-            reply = {'contract': CONTRACT, 'ok': True, 'verified': True, 'operation': 'read-all', 'file': request['file'], 'tags': all_tags(fd_path)}
+            reply = {'contract': CONTRACT, 'ok': True, 'verified': True, 'operation': 'read-all', 'file': request['file'], 'tags': all_tags(library_file)}
         else:
-            before = values_for(fd_path, request['tag'])
+            before = values_for(library_file, request['tag'])
             if request['operation'] == 'read':
                 reply = {'contract': CONTRACT, 'ok': True, 'verified': True, 'operation': 'read', 'file': request['file'], 'tag': request['tag'], 'values': before}
             else:
                 expected = [request['value']] if request['value'] else []
                 try:
-                    replace_values(fd_path, request['tag'], expected)
-                    after = values_for(fd_path, request['tag'])
+                    replace_values(library_file, request['tag'], expected)
+                    after = values_for(library_file, request['tag'])
                     if after != expected: raise ProtocolError('readback mismatch')
                     reply = {'contract': CONTRACT, 'ok': True, 'verified': True, 'operation': 'write', 'file': request['file'], 'tag': request['tag'], 'values': after, 'previous': before}
                 except Exception:
                     try:
-                        replace_values(fd_path, request['tag'], before)
-                        restored = values_for(fd_path, request['tag']) == before
+                        replace_values(library_file, request['tag'], before)
+                        restored = values_for(library_file, request['tag']) == before
                     except Exception: restored = False
-                    reply = {'contract': CONTRACT, 'ok': False, 'verified': False, 'operation': 'write', 'file': request['file'], 'tag': request['tag'], 'values': before if restored else [], 'rolledBack': restored, 'error': 'write verification failed'}
+                    reply = {'contract': CONTRACT, 'ok': False, 'verified': False, 'operation': 'write', 'file': request['file'], 'tag': request['tag'], 'values': before if restored else [], 'previous': before, 'rolledBack': restored, 'error': 'write verification failed'}
                     print(json.dumps(reply, separators=(',', ':'))); return 3
         print(json.dumps(reply, separators=(',', ':')))
     except (ProtocolError, subprocess.TimeoutExpired, UnicodeError):
         fail('metadata operation failed')
     finally:
-        os.close(fd)
+        if library_file is not None: library_file.close()
     return 0
+
 if __name__ == '__main__': raise SystemExit(main())
