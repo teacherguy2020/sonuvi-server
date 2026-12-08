@@ -1,18 +1,25 @@
 # Public installer distribution
 
-As of 2026-12-05, the reviewed Server source
-`4250069a337465aa389afc2ebe0076bbcc0fc7a1` is distributed through two immutable,
-anonymous public GitHub Release packages: v1 first install
-`server-installer-2026.12.05-no-deadline-7353655a` and distinct v2 existing-server
-upgrade `server-upgrade-2026.12.05-no-deadline-7353655a`. They share the signed
-runtime archive and signer, but use different signed envelopes and bootstrap kits.
-Both signed envelopes set `expiresAt: null`.
+As of 2026-12-07, reviewed Server source
+`b3cf3d5fd8fda15726e972088a24fa93909ca55a` has a public immutable v1
+first-install GitHub Release package:
+`server-installer-2026.12.07-no-deadline-54bb9c8d`. Its distinct v2
+existing-server upgrade package is prepared as
+`server-upgrade-2026.12.07-no-deadline-54bb9c8d`, but remains a draft while the
+manager reconciles publication; it is not yet anonymous-download or external-CI
+proof. Both package metadata sets use the same signed runtime archive and
+signer, distinct envelopes/bootstrap kits, and `expiresAt: null`.
 
-The release verifier workflow checks both flavors off-LAN without credentials or
-an installation target. Native-client pins, installed-client confirmation, and
-first-install/upgrade E2E acceptance remain pending the native-owner handoff.
-The historical LAN listener remains only for old-client compatibility; it is
-neither the dependency for these public packages nor retired/accepted yet.
+The verifier workflow checks each public flavor off-LAN without credentials or
+an installation target only after that flavor is published. Native-client pins,
+installed-client confirmation, and first-install/upgrade E2E acceptance remain
+pending the native-owner handoff. The historical LAN listener remains only for
+old-client compatibility; it is neither the dependency for these public
+packages nor retired/accepted yet.
+
+The one-time v1-to-v2 admission stays pinned to its historical December 1 v1
+and December 5 v2 candidate. It is not a December 7 repin; ordinary v2
+replacement reaches the refreshed v2 kit after admission.
 
 Canonical package pins and operational boundaries:
 [Public iOS-guided installation](../runbooks/public-ios-installer.md).

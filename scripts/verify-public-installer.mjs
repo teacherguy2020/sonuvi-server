@@ -8,16 +8,16 @@ import { verifySignedGateCReleaseMetadata } from '../src/lib/sonuvi-gate-c-relea
 import { loadGateCLabDistribution } from '../src/lib/sonuvi-gate-c-lab-distribution.mjs';
 import { assertBootstrapFlavor, assertExactPublicAsset, downloadPublicReleaseAsset, readBootstrapKitManifest } from './public-release-verifier.mjs';
 
-const releaseId = 'sonuvi-7353655ad9f24f03943e6d52add33213ac2bd66941d0bb312487320588ea3354';
-const tag = 'server-installer-2026.12.05-no-deadline-7353655a';
+const releaseId = 'sonuvi-54bb9c8d0af23ef040351b159e975cb8a5af1421258e408965af9c2075fecc3c';
+const tag = 'server-installer-2026.12.07-no-deadline-54bb9c8d';
 const base = new URL(`https://github.com/teacherguy2020/sonuvi-server/releases/download/${tag}/`);
 const expected = {
-  archive: '8682f068a529dd570c8566d351540c04f4c275595b4a069c7218cc6b5ef9eaea',
-  archiveBytes: 54105088,
-  bootstrap: '82d7e59a7d188ca0a20e84caf24542b1658672cbf25eab4b19733d5bd8fc8e4d',
+  archive: '0df7f5f82436999bebf3f4a30fa3b1c97270a0642120039bbdcc7c7931e1e3fd',
+  archiveBytes: 54152192,
+  bootstrap: 'ec489381781c85216b6ec57ad762af65bc21dfd8f3146a1f6504fd79281b4816',
   bootstrapBytes: 199680,
-  envelope: '24756d8c7275f1dcce7847fc265f942bb4b18d5fa71454e75b454207c0154529',
-  manifest: '409e42f2b1314dd6baaa6434961f2e6214fb79d9f5956b4adaa532394260c912',
+  envelope: 'ebcb7107dae2db792aac5509ed6149cb7d2ed67a97856f66590f7259fafc7a32',
+  manifest: '41fd8526c3ff5494a535aad58c64ffee6168a7bdfd461900b1a89fb18c3f7697',
   signer: 'w7kQBpYG5LGnoJvbAdiN1O7pde8QZkdEoJU0sIFjYkg',
   activationCapsule: '8cf9c308f6cea901f77ad6b44b41062b481987e79370d7022eeee2444815ef98',
   activationCapsuleBytes: 8516,
