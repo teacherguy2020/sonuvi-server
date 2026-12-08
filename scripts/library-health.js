@@ -271,11 +271,21 @@
   }
 
   function defaultApiBase() {
-    if (location.protocol === 'http:' || location.protocol === 'https:') {
-      const host = location.hostname || 'sonuvi.local';
-      return `${location.protocol}//${host}:3101`;
+    // Keep browser routing in one place. HTTPS is terminated by the public
+    // proxy; :3101 is plain HTTP and must not be reconstructed on HTTPS.
+    const shared = globalThis.NPArt?.apiBase;
+    if (typeof shared === 'function') return String(shared()).replace(/\/+$/, '');
+
+    // The helper is loaded before this consumer. This defensive fallback
+    // retains its routing contract if a cached/partial page ever omits it.
+    const protocol = location.protocol || 'http:';
+    const port = String(location.port || '');
+    if (protocol === 'https:' || !port || port === '80' || port === '443' || port === '3101') {
+      return location.origin.replace(/\/+$/, '');
     }
-    return 'http://sonuvi.local:3101';
+    const target = new URL(location.origin);
+    target.port = port === '8000' ? '3000' : '3101';
+    return target.origin;
   }
 
   function sleep(ms) { return new Promise((resolve) => setTimeout(resolve, ms)); }
@@ -393,22 +403,24 @@
     const keyEl = $('key');
 
     const host = location.hostname || 'sonuvi.local';
-    const guess = defaultApiBase();
+    // Do not replace a value already supplied by an embedding/manual caller.
+    // This also leaves a working override intact when runtime metadata fails.
+    const existingApiBase = String(apiBaseEl?.value || '').trim().replace(/\/$/, '');
+    const guess = existingApiBase || defaultApiBase();
+    const existingKey = String(keyEl?.value || '').trim();
+    const localKey = String(globalThis.SonuviRuntimeAuth?.trackKey?.() || '').trim();
+    if (keyEl && !existingKey && localKey) keyEl.value = localKey;
     try {
       const r = await fetch(`${guess}/config/runtime`, { cache: 'no-store' });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || !j?.ok) throw new Error(j?.error || `HTTP ${r.status}`);
 
       const cfg = j.config || {};
-      const apiPort = Number(cfg?.ports?.api || 3101);
-      const uiPort = Number(cfg?.ports?.ui || 8101);
-      const key = String(cfg?.trackKey || '').trim();
-      const resolved = `${location.protocol}//${host}:${apiPort}`;
-
-      if (apiBaseEl) apiBaseEl.value = resolved;
-      if (keyEl) keyEl.value = key;
-      if (apiHintEl) apiHintEl.textContent = `${host}:${apiPort}`;
-      if (webHintEl) webHintEl.textContent = `${host}:${uiPort}`;
+      // Runtime metadata is display-only. It neither supplies credentials nor
+      // redirects a proxied HTTPS page to an internal API listener.
+      if (apiBaseEl && !existingApiBase) apiBaseEl.value = guess;
+      if (apiHintEl) apiHintEl.textContent = new URL(guess, location.href).host || host;
+      if (webHintEl) webHintEl.textContent = location.host || host;
       const axEnabled = !!cfg?.alexa?.enabled;
       const axDomain = String(cfg?.alexa?.publicDomain || '').trim();
       if (alexaHintEl) alexaHintEl.textContent = !axEnabled ? 'disabled' : (axDomain ? 'moode.••••••••.com' : 'missing domain');
@@ -421,9 +433,9 @@
       return;
     } catch {}
 
-    if (apiBaseEl) apiBaseEl.value = guess;
-    if (apiHintEl) apiHintEl.textContent = `${host}:3101`;
-    if (webHintEl) webHintEl.textContent = `${host}:8101`;
+    if (apiBaseEl && !existingApiBase) apiBaseEl.value = guess;
+    if (apiHintEl) apiHintEl.textContent = new URL(guess, location.href).host || host;
+    if (webHintEl) webHintEl.textContent = location.host || host;
     if (alexaHintEl) alexaHintEl.textContent = 'unknown';
     if (moodeHintEl) moodeHintEl.textContent = 'not verified';
     setPillState('apiPill','bad');
@@ -437,6 +449,11 @@
     const sample = 100;
     const apiBase = (($('apiBase')?.value || defaultApiBase()).trim()).replace(/\/$/, '');
     const runBtn = $('run');
+
+    if (!key) {
+      if (status) status.textContent = 'Library access needs this browser’s stored operator key. Add it in Config, then reload.';
+      return;
+    }
 
     if (runBtn) runBtn.disabled = true;
     const refreshBtn = $('refreshScan');
@@ -2438,6 +2455,10 @@ window.addEventListener('storage', (ev) => {
 
 loadRuntimeMeta().finally(() => {
   // Render full controls immediately without triggering a fresh scan.
+  if (!String($('key')?.value || '').trim()) {
+    if (status) status.textContent = 'Library access needs this browser’s stored operator key. Add it in Config, then reload.';
+    return;
+  }
   run({ cacheOnly: true });
   loadAlbumOptions().then(() => loadAlbumMetadata());
   refreshAnimatedArtSummary().catch(() => {});
