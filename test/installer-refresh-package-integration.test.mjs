@@ -136,6 +136,28 @@ test('combined clean source produces verified fresh and upgrade kits while retai
     );
   }
 
+  // The metadata companion is a separate new-player enrollment template, not
+  // credential transport. Keep its signed package inventory narrow and reject
+  // any PEM private-key material before a future release can publish it.
+  const metadataCompanionFiles = [
+    'ops/moode-metadata/README.md',
+    'ops/moode-metadata/moode-metadata-helper.py',
+    'ops/moode-metadata/sonuvi-metadata-dispatcher',
+    'ops/moode-metadata/sonuvi-metadata.sudoers',
+  ];
+  assert.deepEqual(
+    [...releasePaths].filter((relative) => relative.startsWith('ops/moode-metadata/')).sort(),
+    metadataCompanionFiles,
+    'metadata companion release inventory must contain templates only',
+  );
+  for (const relative of metadataCompanionFiles) {
+    assert.doesNotMatch(
+      (await artifactFileBytes(built.artifactRoot, relative)).toString('utf8'),
+      /-----BEGIN(?: [A-Z0-9]+)? PRIVATE KEY-----/,
+      `${relative} must not package a private key`,
+    );
+  }
+
   // The Library Health HTTPS browser repair is emitted only through the
   // immutable public root. Verify its bytes there alongside the gateway and
   // dedicated metadata transport above; a source-only check would miss it.

@@ -22,8 +22,10 @@ The companion files are installation templates only:
 - `ops/moode-metadata/sonuvi-metadata.sudoers`
 
 They are included in the signed release payload so a manager can perform a
-separate, verified enrollment. This refresh neither provisions a new moOde host
-nor enables metadata access automatically.
+separate, verified enrollment. The package integration test restricts this
+companion inventory to those templates and rejects PEM private-key material.
+This refresh neither provisions a new moOde host nor enables metadata access
+automatically.
 
 ## Publication and rollout state
 

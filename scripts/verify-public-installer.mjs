@@ -8,16 +8,17 @@ import { verifySignedGateCReleaseMetadata } from '../src/lib/sonuvi-gate-c-relea
 import { loadGateCLabDistribution } from '../src/lib/sonuvi-gate-c-lab-distribution.mjs';
 import { assertBootstrapFlavor, assertExactPublicAsset, downloadPublicReleaseAsset, readBootstrapKitManifest } from './public-release-verifier.mjs';
 
-const releaseId = 'sonuvi-54bb9c8d0af23ef040351b159e975cb8a5af1421258e408965af9c2075fecc3c';
-const tag = 'server-installer-2026.12.07-no-deadline-54bb9c8d';
+const sourceCommit = 'd99a437e3c5cc131e9934a4ac49846ba832abbdb';
+const releaseId = 'sonuvi-89ac715cd730145ffe668741ee2063cfcea0e1285beb022d4ec428aeb4c6d8cf';
+const tag = 'server-installer-2026.12.08-no-deadline-89ac715c';
 const base = new URL(`https://github.com/teacherguy2020/sonuvi-server/releases/download/${tag}/`);
 const expected = {
-  archive: '0df7f5f82436999bebf3f4a30fa3b1c97270a0642120039bbdcc7c7931e1e3fd',
-  archiveBytes: 54152192,
-  bootstrap: 'ec489381781c85216b6ec57ad762af65bc21dfd8f3146a1f6504fd79281b4816',
+  archive: '32dc0afb9446dca38aca3cb5ee6e35cbb18bcb853999abe12407c59575ffb1b6',
+  archiveBytes: 54184960,
+  bootstrap: 'c7b1b7416d137ecc31113f6adb674868ba16551fe94991e7245a97bbd4a29353',
   bootstrapBytes: 199680,
-  envelope: 'ebcb7107dae2db792aac5509ed6149cb7d2ed67a97856f66590f7259fafc7a32',
-  manifest: '41fd8526c3ff5494a535aad58c64ffee6168a7bdfd461900b1a89fb18c3f7697',
+  envelope: '6f674725eea5fd49064028f105189271498947c63d5a3ee4d146b2fd26c97deb',
+  manifest: '666a81ef5a90bd9774a0c650e05b097d70e513ace060f6565d179d9949816cd0',
   signer: 'w7kQBpYG5LGnoJvbAdiN1O7pde8QZkdEoJU0sIFjYkg',
   activationCapsule: '8cf9c308f6cea901f77ad6b44b41062b481987e79370d7022eeee2444815ef98',
   activationCapsuleBytes: 8516,
@@ -61,7 +62,7 @@ try {
     || verified.assets.get(archive).sha256 !== expected.archive || verified.assets.get(archive).bytes !== expected.archiveBytes
     || verified.assets.get(bootstrap).sha256 !== expected.bootstrap || verified.assets.get(bootstrap).bytes !== expected.bootstrapBytes
     || verified.assets.get('release-envelope.json').sha256 !== expected.envelope) throw new Error('Compiled package identity mismatch');
-  console.log(JSON.stringify({ verified: true, authenticated: false, tag, releaseId,
+  console.log(JSON.stringify({ verified: true, authenticated: false, tag, sourceCommit, releaseId,
     expiresAt: verified.expiresAt, assets: [...verified.assets.values()].map(({ name, bytes, sha256 }) => ({ name, bytes, sha256 })) }, null, 2));
 } finally {
   await fs.rm(scratch, { recursive: true, force: true });
