@@ -67,6 +67,10 @@ const RELEASE_CONFIG_FILES = new Set([
 
 const RELEASE_COMPANION_FILES = new Set([
   'docs/runbooks/fresh-installer-baseline.md',
+  'ops/moode-metadata/README.md',
+  'ops/moode-metadata/moode-metadata-helper.py',
+  'ops/moode-metadata/sonuvi-metadata-dispatcher',
+  'ops/moode-metadata/sonuvi-metadata.sudoers',
   'ops/moode-overrides/sonuvi-display/ROLLOUT.md',
   'ops/moode-overrides/sonuvi-display/dispatcher.py',
   'ops/moode-overrides/sonuvi-display/apply.py',
