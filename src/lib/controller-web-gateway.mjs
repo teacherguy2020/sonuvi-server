@@ -24,10 +24,12 @@ function browserDeviceLabel(userAgent) {
   return platform ? `${browser} on ${platform}` : browser;
 }
 
-async function readJson(req) {
+async function readJson(req, maxBytes = 65536) {
   if (!/^application\/json(?:;|$)/i.test(req.headers['content-type'] || '')) throw new Error('JSON body required');
-  const chunks=[];let size=0;for await (const chunk of req) {size+=chunk.length;if(size>65536)throw new Error('body too large');chunks.push(chunk);}
-  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  const chunks=[];let size=0;for await (const chunk of req) {size+=chunk.length;if(size>maxBytes)throw new Error('body too large');chunks.push(chunk);}
+  const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('JSON object required');
+  return body;
 }
 const mobileRead = path => path === '/v1/mobile/playlists' || /^\/v1\/mobile\/playlists\/pl_[\w-]{32}\/artwork$/.test(path) || path === '/v1/mobile/animated-art' || /^\/v1\/mobile\/animated-art\/media\/[a-f0-9]{40}\.mp4$/.test(path);
 
@@ -41,6 +43,63 @@ const browserKeyRoutes = new Map([
 ]);
 const isBrowserKeyRoute = (method, pathname, hasQuery = false) => !hasQuery
   && browserKeyRoutes.get(pathname)?.has(String(method || 'GET').toUpperCase()) === true;
+
+// Library Health is a privileged operator surface. It remains behind its
+// existing Track Key at the API boundary, while this narrow list also requires
+// a same-origin administrator browser session. Do not turn this into a prefix
+// match: each route is an existing Library Health page capability.
+const browserLibraryRoutes = new Map([
+  ['/config/library-health', new Set(['GET'])],
+  ['/config/library-health/refresh', new Set(['POST'])],
+  ['/config/library-health/job', new Set(['GET'])],
+  ['/config/library-health/genres', new Set(['GET'])],
+  ['/config/library-health/missing-artwork', new Set(['GET'])],
+  ['/config/library-health/albums', new Set(['GET'])],
+  ['/config/library-health/album-thumb', new Set(['GET'])],
+  ['/config/library-health/album-tracks', new Set(['GET'])],
+  ['/config/library-health/album-art', new Set(['GET','POST'])],
+  ['/config/library-health/album-art-search', new Set(['GET'])],
+  ['/config/library-health/album-art-fetch', new Set(['GET'])],
+  ['/config/library-health/album-genre', new Set(['GET','POST'])],
+  ['/config/library-health/genre-folders', new Set(['GET'])],
+  ['/config/library-health/genre-batch', new Set(['POST'])],
+  ['/config/library-health/rating-batch', new Set(['POST'])],
+  ['/config/library-health/album-performers-suggest', new Set(['GET'])],
+  ['/config/library-health/album-performers-apply', new Set(['POST'])],
+  ['/config/library-health/album-tags-overwrite', new Set(['POST'])],
+  ['/config/library-health/album-artist-cleanup', new Set(['POST'])],
+  ['/config/library-health/animated-art/cache', new Set(['GET'])],
+  ['/config/library-health/animated-art/lookup', new Set(['GET'])],
+  ['/config/library-health/animated-art/suppress', new Set(['POST'])],
+  ['/config/library-health/animated-art/clear', new Set(['POST'])],
+  ['/config/moode/library-update', new Set(['POST'])],
+  ['/mpd/add-album-folder', new Set(['POST'])],
+  ['/mpd/play-album-folder', new Set(['POST'])],
+]);
+const libraryQueryKeys = new Map([
+  ['/config/library-health', new Set(['sampleLimit','refresh','cacheOnly','scanLimit'])],
+  ['/config/library-health/album-thumb', new Set(['folder','file'])],
+  ['/config/library-health/album-tracks', new Set(['folder'])],
+  ['/config/library-health/album-art', new Set(['folder'])],
+  ['/config/library-health/album-art-search', new Set(['folder'])],
+  ['/config/library-health/album-art-fetch', new Set(['url'])],
+  ['/config/library-health/album-genre', new Set(['folder'])],
+  ['/config/library-health/genre-folders', new Set(['genre'])],
+  ['/config/library-health/album-performers-suggest', new Set(['folder'])],
+  ['/config/library-health/animated-art/lookup', new Set(['artist','album'])],
+]);
+function validLibraryQuery(url) {
+  const allowed = libraryQueryKeys.get(url.pathname) || new Set();
+  const seen = new Set();
+  for (const [key, value] of url.searchParams) {
+    if (!allowed.has(key) || seen.has(key) || value.length > 4096 || /[\x00-\x1f]/.test(value)) return false;
+    seen.add(key);
+    if ((key === 'sampleLimit' || key === 'scanLimit') && !/^\d+$/.test(value)) return false;
+    if ((key === 'refresh' || key === 'cacheOnly') && !/^(?:0|1|true|false|yes|no)$/i.test(value)) return false;
+  }
+  return true;
+}
+const isBrowserLibraryRoute = (method, pathname) => browserLibraryRoutes.get(pathname)?.has(String(method || 'GET').toUpperCase()) === true;
 
 /** Browser cookies grant only the explicitly listed ordinary controller operations. */
 export function createControllerWebGateway({ secret=process.env.SONUVI_CONTROLLER_WEB_SECRET, origin=process.env.SONUVI_CONTROLLER_WEB_ORIGIN, apiPort=Number(process.env.SONUVI_CONTROLLER_API_PORT||3101), allowLoopbackFixture=false, trustLoopbackProxy=process.env.SONUVI_CONTROLLER_TRUST_LOOPBACK_PROXY==='1', sessionFile=process.env.SONUVI_CONTROLLER_SESSION_FILE, now=()=>Date.now() }={}) {
@@ -109,13 +168,14 @@ export function createControllerWebGateway({ secret=process.env.SONUVI_CONTROLLE
     const legacy=isControllerDispatchable({method:req.method,pathname:url.pathname});
     const mobile=req.method==='GET'&&mobileRead(url.pathname);
     const browserKey=isBrowserKeyRoute(req.method,url.pathname,url.search.length>0);
+    const library=isBrowserLibraryRoute(req.method,url.pathname);
       const mobilePairingDisplay = !url.search && (
         (url.pathname === '/v1/mobile/pairing/challenges' && req.method === 'POST') ||
         (url.pathname === '/v1/mobile/pairing/challenges/cancel' && req.method === 'POST') ||
         (url.pathname === '/v1/mobile/pairing/requests' && req.method === 'GET') ||
         (/^\/v1\/mobile\/pairing\/requests\/[\w-]{16,160}\/(approve|reject)$/.test(url.pathname) && req.method === 'POST')
       );
-    if(!url.pathname.startsWith('/__controller/')&&!legacy&&!mobile&&!browserKey&&!mobilePairingDisplay)return false;
+    if(!url.pathname.startsWith('/__controller/')&&!legacy&&!mobile&&!browserKey&&!library&&!mobilePairingDisplay)return false;
     prune();
     const local=isLoopbackAddress(req.socket.remoteAddress);
     const fixture=allowLoopbackFixture&&local&&/^(127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/.test(req.headers.host||'');
@@ -274,9 +334,17 @@ export function createControllerWebGateway({ secret=process.env.SONUVI_CONTROLLE
         }
         else {session=await ensureAccess(id,session,{force:true});if(!session){send(res,401,{ok:false,error:'Controller authorization was revoked; pair again.'},{'set-cookie':setCookie('sonuvi_controller','',secure,0)});return true;}send(res,200,{ok:true,expiresAt:session.accessExpiresAt},{'set-cookie':controllerCookie(id,secure)});}return true;
       }
-      if(legacy||mobile||browserKey){
+      if(legacy||mobile||browserKey||library){
         if(session)session=await ensureAccess(id,session);
         if(!session){send(res,401,{ok:false,error:'Controller pairing required.'});return true;}
+        if(library) {
+          if(!validLibraryQuery(url)){send(res,400,{ok:false,error:'Library Health query rejected.'});return true;}
+          // The durable administrator verifier, rather than the session's
+          // cached UI role, decides whether this browser still has operator
+          // authority. A Track Key alone deliberately cannot satisfy this.
+          const authority=await api('GET','/v1/admin/devices',{headers:{authorization:`Bearer ${session.accessToken}`}});
+          if(!authority.ok){send(res,authority.status===401?401:403,{ok:false,error:'Administrator authorization is required for Library Health.'});return true;}
+        }
         if(mobile && url.pathname.startsWith('/v1/mobile/playlists')) {
           const allowed = url.pathname === '/v1/mobile/playlists' ? ['limit','cursor'] : [];
           const seen = new Set();
@@ -289,12 +357,12 @@ export function createControllerWebGateway({ secret=process.env.SONUVI_CONTROLLE
         let body;
         if(req.method==='POST'){
           if(!equal(session.csrf,req.headers['x-csrf-token'])){send(res,403,{ok:false,error:'CSRF validation failed.'});return true;}
-          try{body=await readJson(req);}catch{send(res,400,{ok:false,error:'Invalid controller body.'});return true;}
+          try{body=await readJson(req,library?20*1024*1024:65536);}catch{send(res,400,{ok:false,error:library?'Invalid Library Health body.':'Invalid controller body.'});return true;}
           if(legacy&&!validControllerBody({method:req.method,pathname:url.pathname,body})){send(res,400,{ok:false,error:'Controller body rejected.'});return true;}
         }
         const headers={authorization:`Bearer ${session.accessToken}`, ...(legacy?{'x-sonuvi-controller-dispatch':'mobile-session'}:{})};
         if(req.headers.range)headers.range=req.headers.range;
-        if(browserKey&&typeof req.headers['x-track-key']==='string')headers['x-track-key']=req.headers['x-track-key'];
+        if((browserKey||library)&&typeof req.headers['x-track-key']==='string')headers['x-track-key']=req.headers['x-track-key'];
         let up=await api(req.method,url.pathname+url.search,{headers,body});
         // An access bearer can expire between the preflight and the upstream
         // request. Renew once; never turn an upstream outage into a logout.

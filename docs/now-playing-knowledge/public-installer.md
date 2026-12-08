@@ -1,24 +1,31 @@
 # Public installer distribution
 
-As of 2026-12-07, reviewed Server source
-`b3cf3d5fd8fda15726e972088a24fa93909ca55a` has a public immutable v1
-first-install GitHub Release package:
-`server-installer-2026.12.07-no-deadline-54bb9c8d`. Its distinct v2
-existing-server upgrade package is publicly published as
-`server-upgrade-2026.12.07-no-deadline-54bb9c8d`. All sixteen assets passed
-anonymous exact-byte, signature and hash verification. External Ubuntu CI
-remains pending at this documentation revision. Both package metadata sets use the same signed runtime archive and
-signer, distinct envelopes/bootstrap kits, and `expiresAt: null`.
+## December 8 packages — published and anonymously verified
+
+Reviewed Server source `d99a437e3c5cc131e9934a4ac49846ba832abbdb` has published immutable package identities for
+fresh installs and ordinary existing-server upgrades:
+
+- v1 first install: `server-installer-2026.12.08-no-deadline-89ac715c`;
+- v2 existing-server upgrade: `server-upgrade-2026.12.08-no-deadline-89ac715c`.
+
+Both use signed runtime release `sonuvi-89ac715cd730145ffe668741ee2063cfcea0e1285beb022d4ec428aeb4c6d8cf`, the same ARM64 archive and signer,
+distinct signed envelopes/bootstrap kits, and `expiresAt: null`. Both releases are public. All sixteen assets passed anonymous exact-byte,
+signature, signer, hash and length verification. External Ubuntu CI is pending
+at this documentation revision; native rollout remains separate.
 
 The verifier workflow checks each public flavor off-LAN without credentials or
 an installation target only after that flavor is published. Native-client pins,
 installed-client confirmation, and first-install/upgrade E2E acceptance remain
-pending the native-owner handoff. The historical LAN listener was retired after the previous client migration
-and acceptance. Do not restart it; these public packages do not depend on it.
+separate native-owner work. The historical LAN listener remains retired; do not
+restart it for these packages.
 
 The one-time v1-to-v2 admission stays pinned to its historical December 1 v1
-and December 5 v2 candidate. It is not a December 7 repin; ordinary v2
-replacement reaches the refreshed v2 kit after admission.
+and December 5 v2 candidate. It is not a December 8 repin; ordinary v2
+replacement reaches the refreshed December 8 kit after admission.
+
+The packaged moOde metadata companion is an installation template only. A new
+player requires separate verified dedicated-identity enrollment and host-key
+pinning; no private key is included in either package.
 
 Canonical package pins and operational boundaries:
 [Public iOS-guided installation](../runbooks/public-ios-installer.md).

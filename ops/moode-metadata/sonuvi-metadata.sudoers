@@ -1,0 +1,3 @@
+# root:root 0440; replace sonuvi-metadata with the dedicated forced-command account.
+Defaults:sonuvi-metadata !requiretty
+sonuvi-metadata ALL=(root) NOPASSWD: /usr/local/lib/sonuvi/moode-metadata-helper.py

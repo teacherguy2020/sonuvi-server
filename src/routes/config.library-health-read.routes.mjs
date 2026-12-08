@@ -4,6 +4,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { MPD_HOST, MOODE_SSH_HOST, MOODE_SSH_USER } from '../config.mjs';
 import { runtimeStatePaths } from '../lib/runtime-state-paths.mjs';
+import { requestMoodeMetadata } from '../lib/moode-metadata.mjs';
 
 const execFileP = promisify(execFile);
 
@@ -788,8 +789,6 @@ export function registerConfigLibraryHealthReadRoutes(app, deps) {
         { maxBuffer: 64 * 1024 * 1024 }
       );
 
-      const musicRoot = String(process.env.MPD_MUSIC_ROOT || '/var/lib/mpd/music').replace(/\/$/, '');
-
       const tracks = [];
       for (const ln of String(stdout || '').split(/\r?\n/)) {
         if (!ln) continue;
@@ -808,25 +807,22 @@ export function registerConfigLibraryHealthReadRoutes(app, deps) {
 
         let metaflac = '';
         let performerCurrent = [];
-        try {
-          if (/\.flac$/i.test(f)) {
-            const remotePath = `${musicRoot}/${f}`;
-            const pQ = shQuoteArg(remotePath);
-            const script = `if [ -f ${pQ} ]; then metaflac --export-tags-to=- ${pQ} 2>/dev/null || true; fi`;
-            const { stdout: mfOut } = await sshBashLc({
-              user: String(MOODE_SSH_USER || 'moode'),
-              host: String(MOODE_SSH_HOST || MPD_HOST || 'moode.local'),
-              script,
-              timeoutMs: 8000,
+        let metadataReadError = '';
+        if (/\.flac$/i.test(f)) {
+          try {
+            // The restricted helper returns a bounded verified full-tag readback;
+            // only its write operation is limited to one named tag/value.
+            const reply = await requestMoodeMetadata({ operation: 'read-all', file: f }, {
+              env: process.env,
+              profileDefaults: { host: String(MOODE_SSH_HOST || MPD_HOST || 'moode.local'), user: String(MOODE_SSH_USER || 'moode') },
             });
-            const rawTags = String(mfOut || '').split(/\r?\n/).map((ln) => String(ln || '').trim()).filter(Boolean);
-            const sortedTags = rawTags.slice().sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+            const sortedTags = reply.tags.slice().sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+            performerCurrent = sortedTags.filter((line) => /^performer=/i.test(line)).map((line) => `PERFORMER=${line.split('=').slice(1).join('=').trim()}`);
             metaflac = sortedTags.join('\n');
-            performerCurrent = sortedTags
-              .filter((ln) => /^performer=/i.test(ln))
-              .map((ln) => `PERFORMER=${ln.split('=').slice(1).join('=').trim()}`);
+          } catch (error) {
+            metadataReadError = String(error?.message || error || 'metadata read failed').replace(/[\x00-\x1f\x7f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 240) || 'metadata read failed';
           }
-        } catch {}
+        }
 
         tracks.push({
           file: f,
@@ -840,6 +836,7 @@ export function registerConfigLibraryHealthReadRoutes(app, deps) {
           rating,
           performerCurrent,
           metaflac,
+          metadataReadError,
         });
       }
 

@@ -1,37 +1,47 @@
 # Installer refresh release preparation
 
 This note records the source-preparation boundary for the combined installer
-refresh. It is not publication authorization or native rollout acceptance.
+refresh. It is not publication authorization, a signed-release record, or
+native rollout acceptance.
 
 ## Prepared source checks
 
-The immutable Linux/ARM64 artifact was prepared from reviewed source commit
-`b3cf3d5fd8fda15726e972088a24fa93909ca55a` with release ID
-`sonuvi-54bb9c8d0af23ef040351b159e975cb8a5af1421258e408965af9c2075fecc3c`.
-The signed publication metadata used by the fixed public verifiers is recorded
-only after artifact/signature verification:
+The package integration test builds a disposable Linux/ARM64 release artifact
+from the checked-out source using the real release-artifact and bootstrap-kit
+APIs. It verifies the immutable inventory contains the reviewed Library Health
+HTTPS browser asset, its gateway/runtime metadata modules, and the restricted
+moOde metadata companion files. It also verifies both bootstrap-kit inventories
+and keeps the first-v2 admission and ordinary v2 replacement capsule hashes
+pinned to their separate committed contracts.
 
-- fresh installs use `sonuvi-bootstrap-kit-v1.tar`;
-- ordinary existing-v2 replacement uses `sonuvi-bootstrap-kit-v2.tar` and its
-  committed replacement safeguards;
-- the one-time v1-to-v2 admission remains the historical December 1 v1 to
-  December 5 v2 candidate. It is not repinned for this refresh; after that
-  admission, ordinary replacement reaches the December 7 v2 kit.
+The companion files are installation templates only:
 
-The package integration test builds a disposable release artifact with the real
-release-artifact and bootstrap-kit APIs. It verifies the artifact inventory
-contains the accepted server runtime (including Favorites/mobile, now-playing,
-and Gate C contract modules), verifies both kit inventories, and checks the
-first-v2 and replacement capsule hashes against their committed contracts.
+- `ops/moode-metadata/README.md`
+- `ops/moode-metadata/moode-metadata-helper.py`
+- `ops/moode-metadata/sonuvi-metadata-dispatcher`
+- `ops/moode-metadata/sonuvi-metadata.sudoers`
+
+They are included in the signed release payload so a manager can perform a
+separate, verified enrollment. The package integration test restricts this
+companion inventory to those templates and rejects PEM private-key material.
+This refresh neither provisions a new moOde host nor enables metadata access
+automatically.
 
 ## Publication and rollout state
 
-Both December 7 releases are publicly published. All sixteen assets passed
-anonymous exact-byte, signature and hash verification. External Ubuntu CI
-remains pending at this documentation revision; publication alone is not
-external-CI or native rollout acceptance.
+Publication metadata, artifact bytes, signatures, and public verifier pins are
+not known at source-preparation time. The release manager must build and sign
+the final artifact, verify it, then record the actual hashes and byte counts in
+the publication workflow. Do not use placeholder pins and do not repin the
+historical first-v2 admission bridge for this refresh.
 
-Both public envelopes use `expiresAt: null` and the independent signing key
-identity. Native iPad/iOS pin update, installed-client confirmation, and
-first-install/upgrade end-to-end acceptance remain pending the native owner.
-This Linux source-preparation environment does not perform that rollout.
+A new host requires a distinct verified dedicated metadata-companion enrollment:
+generate a dedicated identity, verify and pin that host's key, install the
+fixed-command helper/dispatcher/sudoers rule, and confirm the bounded protocol
+readback. The installer does not make an unconfigured player metadata-ready.
+
+Existing configured players retain their dedicated metadata SSH identity,
+state, protocol-user setting, and systemd drop-in unchanged by this refresh.
+No companion enrollment mechanism or privileged SSH provisioning is expanded in
+this pass. Native client validation and release publication remain the
+responsibility of their respective owners.
