@@ -3,14 +3,13 @@
 ## Current — 2026-12-07
 
 Sonuvi Server has distinct immutable signed packages for fresh installs and
-existing-server upgrades. The fresh-install release is public; the upgrade
-release below is a prepared draft being reconciled by the manager and must not
-be used until it is published.
+existing-server upgrades. Both releases below are public and anonymously
+download-verified; native pin refresh and rollout remain pending.
 
 | Use | GitHub Release tag | Publication state | Bootstrap |
 | --- | --- | --- | --- |
 | New, clean supported Debian 13 ARM64 host | [`server-installer-2026.12.07-no-deadline-54bb9c8d`](https://github.com/teacherguy2020/sonuvi-server/releases/tag/server-installer-2026.12.07-no-deadline-54bb9c8d) | Public | v1 first-install kit |
-| Existing supported Server | `server-upgrade-2026.12.07-no-deadline-54bb9c8d` | Draft; manager reconciliation pending publication | v2 existing-install upgrade kit |
+| Existing supported Server | [`server-upgrade-2026.12.07-no-deadline-54bb9c8d`](https://github.com/teacherguy2020/sonuvi-server/releases/tag/server-upgrade-2026.12.07-no-deadline-54bb9c8d) | Public | v2 existing-install upgrade kit |
 
 The signed artifacts target reviewed Server source
 `b3cf3d5fd8fda15726e972088a24fa93909ca55a`, share release ID
@@ -19,9 +18,9 @@ and use `expiresAt: null`. This removes an installation deadline; it does not
 relax signer, signature, manifest, archive/kit hash, length, SSH host identity,
 ownership, pairing, or activation protections.
 
-The old LAN listener remains running only for compatibility with older compiled
-clients. It is not the production upgrade dependency for these packages, is not
-retired by this change, and has not been accepted as retired. Do not substitute
+The old LAN listener was retired after the prior client migration and
+acceptance. Do not restart it: neither distribution depends on a personal Mac
+or OpenClaw conversation. Do not substitute
 one package for the other, unpack a first-install archive over an existing
 Server, or use GitHub's automatic **Source code** archives.
 
@@ -30,8 +29,8 @@ Server, or use GitHub's automatic **Source code** archives.
 1. For a first install, prepare a clean supported Debian 13 ARM64 host with
    reachable SSH and administrator/sudo access. The mobile device must be able
    to reach that host.
-2. For an existing Server, wait for the exact v2 release to be published, then
-   use only its guarded upgrade path and recovery flow.
+2. For an existing Server, use only the exact published v2 package through
+   its guarded upgrade path and recovery flow.
 3. The one-time v1-to-v2 admission remains pinned to the historical December 1
    v1 and December 5 v2 candidate; it is not repinned to December 7. Once
    admitted, ordinary v2 replacement reaches this December 7 v2 kit.
@@ -65,7 +64,7 @@ limits, verifies the signed envelope against the independently pinned signer,
 requires `expiresAt: null`, and validates manifest plus exact archive/kit hashes
 and lengths. Neither verifier contacts an installation target.
 
-At this revision, only the fresh-install package is public. Do not treat the
-upgrade verifier as external download proof until the draft is published and
-its external Ubuntu workflow receipt is recorded. Those checks do not replace
-native-client or clean-host end-to-end acceptance.
+Both flavors passed anonymous download verification for all sixteen assets.
+External Ubuntu CI remains pending at this documentation revision; record its
+receipt before claiming that proof. These checks do not replace native-client
+or clean-host end-to-end acceptance.

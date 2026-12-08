@@ -39,8 +39,9 @@ pins. Do not choose an older package merely because an old runbook says
 [`server-installer-2026.12.07-no-deadline-54bb9c8d`](https://github.com/teacherguy2020/sonuvi-server/releases/tag/server-installer-2026.12.07-no-deadline-54bb9c8d)
 is public for reviewed source `b3cf3d5fd8fda15726e972088a24fa93909ca55a`.
 The paired v2 existing-install identity
-`server-upgrade-2026.12.07-no-deadline-54bb9c8d` is a prepared draft under
-manager reconciliation, not yet public-download or external-CI proof.
+`server-upgrade-2026.12.07-no-deadline-54bb9c8d` is also public; all sixteen
+assets passed anonymous exact-byte, signature and hash verification. External
+Ubuntu CI remains pending at this documentation revision.
 [`verify-public-installer.mjs`](../../scripts/verify-public-installer.mjs) and
 [`verify-public-upgrade.mjs`](../../scripts/verify-public-upgrade.mjs) carry the
 separate exact pins; only run/report anonymous download proof for a package
@@ -48,8 +49,9 @@ once its publication receipt exists. A runtime update does not automatically
 update either native-client pin. Signed `expiresAt: null` means no installation
 deadline; hashes, signature, independent signer pin, lengths, SSH trust and
 ownership checks remain mandatory. Pairing/session expiration is separate. The
-historical LAN listener remains only for old-client compatibility and is neither
-the public-package dependency nor retired/accepted. Native pins, installed
+historical LAN listener was retired after prior client migration and acceptance;
+do not restart it. Neither public package depends on a personal Mac or
+OpenClaw conversation. Native pins, installed
 clients, and clean-host/upgrade E2E remain separate native-owner acceptance
 work.
 

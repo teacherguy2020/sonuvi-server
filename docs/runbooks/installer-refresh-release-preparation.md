@@ -26,11 +26,10 @@ first-v2 and replacement capsule hashes against their committed contracts.
 
 ## Publication and rollout state
 
-The December 7 fresh-install release is publicly published. The corresponding
-December 7 upgrade release has a prepared draft and is being reconciled by the
-manager before publication. Its verifier pin is source-prepared metadata, not
-proof of an anonymous public download or external CI result; do not report
-external verifier success until publication receipts and those checks exist.
+Both December 7 releases are publicly published. All sixteen assets passed
+anonymous exact-byte, signature and hash verification. External Ubuntu CI
+remains pending at this documentation revision; publication alone is not
+external-CI or native rollout acceptance.
 
 Both public envelopes use `expiresAt: null` and the independent signing key
 identity. Native iPad/iOS pin update, installed-client confirmation, and
