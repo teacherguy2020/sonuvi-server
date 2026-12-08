@@ -121,9 +121,11 @@ test('Library reports a missing local credential instead of issuing blank-key li
 test('Library loads shared routing before its consumer and busts the consumer asset cache', () => {
   const page = fs.readFileSync(path.join(root, 'library-health.html'), 'utf8');
   assert.match(page, /scripts\/now-playing-art\.js\?v=20261028-https1/);
-  assert.match(page, /scripts\/library-health\.js\?v=20261208-https1/);
+  assert.match(page, /scripts\/library-health\.js\?v=20261208-https2/);
   assert.ok(page.indexOf('scripts/now-playing-art.js') < page.indexOf('scripts/library-health.js'));
   assert.ok(page.indexOf('scripts/runtime-auth.js') < page.indexOf('scripts/library-health.js'));
   assert.match(page, /globalThis\.NPArt\?\.apiBase\?\.\(\) \|\| location\.origin/);
+  assert.match(page, /\/__controller\/config\.js/);
+  assert.match(page, /scripts\/controller-browser-auth\.js/);
   assert.doesNotMatch(page, /const apiPort = \(location\.port === '8101'\)/);
 });
