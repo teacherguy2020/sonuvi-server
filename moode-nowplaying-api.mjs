@@ -263,7 +263,7 @@ import {
   APPLE_MUSIC_DEVELOPER_TOKEN, APPLE_MUSIC_COUNTRY, APPLE_MUSIC_TIMEOUT_MS,
   APPLE_MUSIC_KEY_ID, APPLE_MUSIC_TEAM_ID, APPLE_MUSIC_PRIVATE_KEY_PATH,
   ART_CACHE_DIR, ART_CACHE_LIMIT,
-  ART_640_PATH, ART_BG_PATH, PODCAST_DL_LOG, MOODE_SSH, FAVORITES_M3U, MUSIC_LIBRARY_ROOT, PODCAST_ROOT,
+  ART_640_PATH, ART_BG_PATH, PODCAST_DL_LOG, MOODE_SSH, MUSIC_LIBRARY_ROOT, PODCAST_ROOT,
   TRACK_NOTIFY_ENABLED, TRACK_NOTIFY_POLL_MS, TRACK_NOTIFY_DEDUPE_MS, TRACK_NOTIFY_ALEXA_MAX_AGE_MS,
   SEEBURG_PLAYLIST_NAME, MULTIPHONE_PLAYLIST_NAME, MILLS_PLAYLIST_NAME,
   MOBILE_API_ENABLED, MOBILE_API_SECRET, MOBILE_TRACK_ID_SECRET, MOBILE_API_ENROLLMENT_CODE,
@@ -294,6 +294,8 @@ import {
   mpdGetStatus, mpdPlay, mpdPlayId, mpdPause, mpdStop, mpdQueryRaw, setMpdPlaybackHoldProvider
 } from './src/services/mpd.service.mjs';
 import { registerRatingRoutes } from './src/routes/rating.routes.mjs';
+import { createFavoriteHandler } from './src/routes/favorites.routes.mjs';
+import { createMpdFavoritesPlaylistWriter, isMissingFavoritesPlaylistError } from './src/lib/mpd-favorites-playlist.mjs';
 import { registerQueueRoutes } from './src/routes/queue.routes.mjs';
 import { registerTrackRoutes } from './src/routes/track.routes.mjs';
 import { registerArtRoutes, serveTrackArtwork } from './src/routes/art.routes.mjs';
@@ -1672,7 +1674,6 @@ async function pushPlaylistCoverToMoode(sub) {
     `sudo chown root:root ${shQuote(dst)} && ` +
     `ls -lah ${shQuote(dst)}`;
 
-  // Reuse whatever SSH helper you already have for Favorites (favoritesSetViaSsh etc).
   // If you DON'T have a generic helper, simplest is execFile('ssh', ...)
   await execFileP('ssh', ['moode@moode.local', cmd]);
 
@@ -2955,58 +2956,6 @@ function extractMegaphoneId(s) {
  
 function isLocalPodcastFile(file) {
     return /^USB\/.*\/Podcasts\//i.test(file);
-}
- 
-// safe single-quote escape for shell
-function shQ(s) {
-  return `'${String(s).replace(/'/g, `'\"'\"'`)}'`;
-}
-
-async function favoritesSetViaSsh(file, want) {
-  const f = String(file || '').trim();
-  if (!f) return { changed: false, isFavorite: false };
-  RUNTIME_CAPABILITIES.assertExternalMutation('ssh.playlist-write');
-
-  // This runs on moOde:
-  // - ensures file exists
-  // - remove exact matching lines when want=false
-  // - add exact line once when want=true
-  // - prints RESULT=0/1
-  const remoteCmd = `
-set -e
-p=${shQ(FAVORITES_M3U)}
-f=${shQ(f)}
-sudo touch "$p"
-sudo chown root:audio "$p" || true
-sudo chmod 664 "$p" || true
-
-if ${want ? 'true' : 'false'}; then
-  if sudo grep -Fxq "$f" "$p"; then
-    echo "RESULT=1"
-  else
-    echo "$f" | sudo tee -a "$p" >/dev/null
-    echo "RESULT=1"
-  fi
-else
-  if sudo grep -Fxq "$f" "$p"; then
-    # delete exact line matches
-    sudo sed -i "\\|^${f.replace(/\\/g,'\\\\').replace(/\|/g,'\\|')}$|d" "$p"
-  fi
-  if sudo grep -Fxq "$f" "$p"; then
-    echo "RESULT=1"
-  else
-    echo "RESULT=0"
-  fi
-fi
-`;
-
-  const { stdout } = await execFileP('ssh', ['-o', 'BatchMode=yes', MOODE_SSH, remoteCmd], {
-    timeout: 8000,
-    maxBuffer: 1024 * 1024,
-  });
-
-  const isFavorite = /RESULT=1/.test(String(stdout || ''));
-  return { changed: true, isFavorite };
 }
  
 async function sshMoode(cmd) {
@@ -4579,45 +4528,30 @@ let favoritesCache = {
   err: '',
 };
 
-function parseListPlaylistFiles(raw) {
-  // listplaylist returns lines like: "file: USB/....flac"
-  const out = new Set();
-  const lines = String(raw || '').split('\n');
-
-  for (const line0 of lines) {
-    const line = String(line0 || '').trim();
-    if (!line) continue;
-
-    // ✅ ignore greeting
-    if (line.startsWith('OK MPD ')) continue;
-
-    // ✅ stop only on terminal OK
-    if (line === 'OK') break;
-
-    // stop on error
-    if (/^ACK\b/.test(line)) break;
-
-    const m = line.match(/^file:\s*(.+)\s*$/i);
-    if (m && m[1]) out.add(m[1].trim());
-  }
-
-  return out;
+function setVerifiedFavorites(files) {
+  favoritesCache = { ts: Date.now(), set: new Set(files), err: '' };
+  return favoritesCache;
 }
 
+const favoritesPlaylistWriter = createMpdFavoritesPlaylistWriter({
+  playlistName: FAVORITES_PLAYLIST_NAME,
+  mpdQueryRaw,
+  mpdEscapeValue,
+  mpdHasACK,
+  assertMutation: (capability) => RUNTIME_CAPABILITIES.assertExternalMutation(capability),
+  onVerifiedFiles: setVerifiedFavorites,
+});
+
 async function refreshFavoritesFromMpd() {
-  const name = String(FAVORITES_PLAYLIST_NAME || 'Favorites').trim();
-  const raw = await mpdQueryRaw(`listplaylist ${mpdEscapeValue(name)}`);
-
-  if (!raw || mpdHasACK(raw)) {
-    favoritesCache = { ts: Date.now(), set: new Set(), err: 'playlist-missing-or-ack' };
-    return favoritesCache;
+  try {
+    await favoritesPlaylistWriter.read();
+  } catch (error) {
+    favoritesCache = {
+      ts: Date.now(),
+      set: new Set(),
+      err: isMissingFavoritesPlaylistError(error) ? 'playlist-missing' : 'playlist-unavailable',
+    };
   }
-
-  favoritesCache = {
-    ts: Date.now(),
-    set: parseListPlaylistFiles(raw),
-    err: '',
-  };
   return favoritesCache;
 }
 
@@ -6968,46 +6902,15 @@ registerPodcastRefreshRoutes(app, {
 });
 
 // =========================
-// Favorites (toggle current track in Favorites.m3u)
+// Favorites (configured MPD stored playlist)
 // =========================
-//
-// Accepts either:
-//   POST /favorites/toggle   { favorite: true|false }
-//   POST /favorite/current   { favorite: true|false }   (alias)
-//
-// Response:
-//   { ok:true, isFavorite:true|false, file:"...", disabled?:true }
-//
-
-async function favoriteHandler(req, res) {
-  try {
-    const want = !!req?.body?.favorite;
-    const requestedFile = String(req?.body?.file || '').trim();
-
-    let file = requestedFile;
-    if (!file) {
-      const song = await fetchCurrentSong();
-      file = String(song?.file || '').trim();
-    }
-
-    // disable for stream/airplay/no file
-    if (!file || isStreamPath(file) || isAirplayFile(file)) {
-      return res.json({ ok: true, file: file || '', isFavorite: false, disabled: true });
-    }
-
-    // ✅ Do the real change on moOde by editing Favorites.m3u
-    const out = await favoritesSetViaSsh(file, want);
-
-    // Refresh favorites cache (best effort)
-    try { await refreshFavoritesFromMpd(); } catch {}
-
-    // Trust the SSH result as truth
-    return res.json({ ok: true, file, isFavorite: !!out.isFavorite });
-
-  } catch (e) {
-    return res.status(500).json({ ok: false, error: e?.message || String(e) });
-  }
-}
+// Both legacy aliases and mobile clients reach this one serialized writer.
+const favoriteHandler = createFavoriteHandler({
+  fetchCurrentSong,
+  isStreamPath,
+  isAirplayFile,
+  writer: favoritesPlaylistWriter,
+});
 
 app.post('/favorites/toggle', favoriteHandler);
 app.post('/favorite/current', favoriteHandler); // alias

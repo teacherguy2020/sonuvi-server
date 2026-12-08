@@ -9,6 +9,9 @@ import { DeviceSessionRegistry } from '../src/lib/sonuvi-device-sessions.mjs';
 import { registerMobileRoutes } from '../src/routes/mobile.routes.mjs';
 import { createMobileRefreshToken, createMobileSessionToken, createPersistentControllerRefreshToken, createPersistentMobileRefreshToken, verifyMobileToken } from '../src/lib/mobile-auth.mjs';
 import { MOBILE_HOME_ROW_IDS } from '../src/lib/mobile-home-rows.mjs';
+import { createMpdFavoritesPlaylistWriter } from '../src/lib/mpd-favorites-playlist.mjs';
+import { createFavoriteHandler } from '../src/routes/favorites.routes.mjs';
+import { mpdEscapeValue, mpdHasACK } from '../src/services/mpd.service.mjs';
 
 function createApp() {
   const routes = new Map();
@@ -600,6 +603,61 @@ test('mobile canonical track rating is bearer-scoped and never exposes the sourc
   });
   assert.doesNotMatch(JSON.stringify(readRes.body), /SamsungMoode|First\.mp3/);
   assert.doesNotMatch(JSON.stringify(writeRes.body), /SamsungMoode|First\.mp3/);
+});
+
+test('both mobile favorite callers use the shared stored-playlist writer', async () => {
+  const favorites = [];
+  const commands = [];
+  const mpdQueryRaw = async (command) => {
+    commands.push(command);
+    if (command.startsWith('listplaylistinfo ')) {
+      return `${favorites.map((file) => `file: ${file}\n`).join('')}OK\n`;
+    }
+    const add = command.match(/^playlistadd\s+"Favorites"\s+("(?:[^"\\]|\\.)*")$/);
+    if (add) { favorites.push(JSON.parse(add[1])); return 'OK\n'; }
+    const remove = command.match(/^playlistdelete\s+"Favorites"\s+(\d+)$/);
+    if (remove) { favorites.splice(Number(remove[1]), 1); return 'OK\n'; }
+    throw new Error(`unexpected MPD command: ${command}`);
+  };
+  const sharedHandler = createFavoriteHandler({
+    fetchCurrentSong: async () => ({ file: 'USB/SamsungMoode/Test Album/01 - First.mp3' }),
+    isStreamPath: () => false,
+    isAirplayFile: () => false,
+    writer: createMpdFavoritesPlaylistWriter({ playlistName: 'Favorites', mpdQueryRaw, mpdEscapeValue, mpdHasACK }),
+  });
+  const internal = async (_pathname, options = {}) => {
+    const result = createResponse();
+    await sharedHandler({ body: options.body }, result);
+    return { ok: result.statusCode < 300, status: result.statusCode, json: result.body };
+  };
+  const app = registerFixture({
+    getFavoriteForFile: async (file) => favorites.includes(file),
+    fetchInternalJson: async () => ({ ok: true, json: {
+      state: 'play', file: 'USB/SamsungMoode/Test Album/01 - First.mp3', isStream: false, isAirplay: false,
+    } }),
+    fetchInternalRequest: internal,
+  });
+  const session = createResponse();
+  await app.routes.get('POST /v1/mobile/session')(request({
+    headers: { 'x-mobile-enrollment-code': 'one-time-code' }, body: { deviceId: 'shared-writer-test' },
+  }), session);
+  const headers = { authorization: `Bearer ${session.body.accessToken}` };
+
+  const nowPlaying = createResponse();
+  await app.routes.get('POST /v1/mobile/now-playing/favorite')(request({ headers, body: { favorite: true } }), nowPlaying);
+  assert.deepEqual(nowPlaying.body, { ok: true, isFavorite: true, disabled: false });
+
+  const search = createResponse();
+  await app.routes.get('GET /v1/mobile/search')(request({ headers, query: { q: 'First' } }), search);
+  const catalog = createResponse();
+  await app.routes.get('POST /v1/mobile/catalog/tracks/:trackId/favorite')(request({
+    headers, params: { trackId: search.body.items[0].id }, body: { favorite: false },
+  }), catalog);
+  assert.deepEqual(catalog.body, { ok: true, isFavorite: false, disabled: false });
+  assert.deepEqual(favorites, []);
+  assert.equal(commands.filter((command) => command.startsWith('playlistadd ')).length, 1);
+  assert.equal(commands.filter((command) => command.startsWith('playlistdelete ')).length, 1);
+  assert.ok(commands.every((command) => !/^(?:add|delete|clear|playlistinfo)\b/.test(command)));
 });
 
 test('mobile canonical track favorite is bearer-scoped and never exposes the source file', async () => {
