@@ -1,22 +1,24 @@
 # Public installer distribution
 
-The signed first-install Server package is published as a GitHub prerelease,
-with a fixed public URL used by Sonuvi iOS development build 517. Older
-installed clients retain their original package pins until updated.
-The existing-server upgrade v2 package is separate and remains LAN-bound.
+As of 2026-12-07, reviewed Server source
+`b3cf3d5fd8fda15726e972088a24fa93909ca55a` has a public immutable v1
+first-install GitHub Release package:
+`server-installer-2026.12.07-no-deadline-54bb9c8d`. Its distinct v2
+existing-server upgrade package is publicly published as
+`server-upgrade-2026.12.07-no-deadline-54bb9c8d`. All sixteen assets passed
+anonymous exact-byte, signature and hash verification. External Ubuntu CI
+remains pending at this documentation revision. Both package metadata sets use the same signed runtime archive and
+signer, distinct envelopes/bootstrap kits, and `expiresAt: null`.
 
-The current immutable first-install package is
-`server-installer-2026.12.01-no-deadline-db47bc6a`, release ID
-`sonuvi-db47bc6a3b0a7ae53527628916e9ab5cfe6eae1b19cc3741f33c425ca260e7ee`,
-from Server runtime source `04128096907cd562d38eff2d99cda43412bed42c`. Both
-its v1 envelope and the separate v2 upgrade envelope explicitly sign
-`expiresAt: null`: no installation deadline or monthly renewal.
+The verifier workflow checks each public flavor off-LAN without credentials or
+an installation target only after that flavor is published. Native-client pins,
+installed-client confirmation, and first-install/upgrade E2E acceptance remain
+pending the native-owner handoff. The historical LAN listener was retired after the previous client migration
+and acceptance. Do not restart it; these public packages do not depend on it.
 
-Build 517 verified both acquisition paths and was installed on an iPhone and
-iPad. Clean-host installation, reboot and an actual existing-Server upgrade
-still await acceptance. The verifier refresh uses the published runtime package.
+The one-time v1-to-v2 admission stays pinned to its historical December 1 v1
+and December 5 v2 candidate. It is not a December 7 repin; ordinary v2
+replacement reaches the refreshed v2 kit after admission.
 
-Canonical instructions, package pins, and validation boundaries:
+Canonical package pins and operational boundaries:
 [Public iOS-guided installation](../runbooks/public-ios-installer.md).
-
-Updated: 2026-12-01
