@@ -1,0 +1,11 @@
+[Unit]
+Description=Sonuvi writable podcast storage
+After=network-online.target var-lib-sonuvi-music.mount
+Requires=var-lib-sonuvi-music.mount
+
+[Mount]
+What=@MUSIC_SHARE@/Podcasts
+Where=/var/lib/sonuvi/music/Podcasts
+Type=cifs
+Options=rw,nosuid,nodev,noexec,vers=3.0,credentials=/var/lib/sonuvi/protected/music-share.credentials,uid=@SERVICE_UID@,gid=@SERVICE_GID@,file_mode=0660,dir_mode=0770,nounix
+TimeoutSec=25

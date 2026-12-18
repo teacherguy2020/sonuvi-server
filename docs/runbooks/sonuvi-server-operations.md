@@ -110,6 +110,27 @@ acceptance is claimed until a separately authorized reboot and functional test.
 
 ## Maintenance and manual rollback
 
+### Podcast storage on the guided moOde installation
+
+When the configured podcast root is `/var/lib/sonuvi/music/Podcasts`, guided
+music setup mounts its parent read-only. A Server that downloads podcasts can
+mount the existing Podcasts directory separately over CIFS. The music
+mount stays read-only and all existing podcast paths and MPD entries still
+refer to the same files.
+
+Use `scripts/build-podcast-storage.sh` with a new staging directory, the
+CIFS source from `systemctl show var-lib-sonuvi-music.mount -p What --value`,
+and the numeric UID and GID of the Sonuvi API account. Validate that the
+existing credentials can write to the Podcasts subdirectory before installing
+the generated mount unit and API drop-in under `/etc/systemd/system`. Reload
+systemd and start the child mount before restarting the Sonuvi pair. Verify
+the parent is still read-only, the API namespace can write to Podcasts, and a
+download saves an episode at its existing MPD path. A missing child mount
+leaves Podcasts on the read-only parent and the API can still run.
+
+To roll back, remove the generated API drop-in and reload and restart the
+Sonuvi pair, then stop and remove the child mount unit and reload again.
+
 Config Save now submits only changed editable settings, rejects protected fields,
 and lets an authenticated administrator read back four ordinary media paths.
 Credentials and environment-managed settings remain protected. A no-op does not
