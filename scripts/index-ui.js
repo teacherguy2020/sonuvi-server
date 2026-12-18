@@ -618,7 +618,12 @@ let _alexaSourceLocked = false;
 async function fetchAlexaPayload() {
   try {
     const r = await fetch(`${ALEXA_WAS_PLAYING_URL}?maxAgeMs=21600000&_=${Date.now()}`, { cache: 'no-store' });
-    if (!r.ok) return null;
+    if (!r.ok) {
+      // This optional endpoint can be absent on a controller. Release its
+      // unread body: Chromium otherwise retains a shared buffer every poll.
+      await r.body?.cancel();
+      return null;
+    }
     const wj = await r.json();
     const fresh = !!wj?.fresh;
     const np = wj?.nowPlaying || null;
