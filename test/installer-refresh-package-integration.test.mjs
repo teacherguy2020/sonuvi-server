@@ -122,6 +122,12 @@ test('combined clean source produces verified fresh and upgrade kits while retai
     'src/lib/sonuvi-gate-c-bootstrap-replacement-contract.mjs',
     'src/lib/sonuvi-gate-c-sftp-bootstrap.mjs',
     'scripts/sonuvi-release-stage.mjs',
+    'docs/runbooks/sonuvi-server-operations.md',
+    'scripts/build-podcast-storage.sh',
+    'ops/systemd/var-lib-sonuvi-music-Podcasts.mount.in',
+    'ops/systemd/sonuvi-api.service.d/60-podcast-storage.conf',
+    'ops/systemd/sonuvi-podcast-nightly.service',
+    'ops/systemd/sonuvi-podcast-nightly.timer',
     'ops/moode-metadata/README.md',
     'ops/moode-metadata/moode-metadata-helper.py',
     'ops/moode-metadata/sonuvi-metadata-dispatcher',
@@ -134,6 +140,23 @@ test('combined clean source produces verified fresh and upgrade kits while retai
       await artifactFileBytes(sourceRoot, relative),
       `${relative} differs between the combined source and release payload`,
     );
+  }
+
+  // Podcast storage is intentionally only an optional staged payload. Its
+  // templates and builder are present in the immutable artifact, but cannot
+  // carry a site's CIFS credential material or activate a host timer/mount.
+  const podcastOptionalFiles = [
+    'docs/runbooks/sonuvi-server-operations.md',
+    'scripts/build-podcast-storage.sh',
+    'ops/systemd/var-lib-sonuvi-music-Podcasts.mount.in',
+    'ops/systemd/sonuvi-api.service.d/60-podcast-storage.conf',
+    'ops/systemd/sonuvi-podcast-nightly.service',
+    'ops/systemd/sonuvi-podcast-nightly.timer',
+  ];
+  for (const relative of podcastOptionalFiles) {
+    const bytes = await artifactFileBytes(built.artifactRoot, relative);
+    assert.deepEqual(bytes, await artifactFileBytes(sourceRoot, relative), `${relative} differs between the combined source and release payload`);
+    assert.doesNotMatch(bytes.toString('utf8'), /fixture-smb-secret|password=/i, `${relative} must not package site CIFS credentials`);
   }
 
   // The metadata companion is a separate new-player enrollment template, not

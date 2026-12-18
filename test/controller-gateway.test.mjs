@@ -45,6 +45,51 @@ test('HTTPS transport, Host and Origin are independently required',async t=>{
  assert.equal(await raw(p.address().port,{host:'controller.test',origin:'https://evil.test','x-forwarded-proto':'https'}),403);
  assert.equal(await raw(p.address().port,{host:'controller.test',origin:'https://controller.test','x-forwarded-proto':'https'}),200);
 });
+test('podcast maintenance requires a current administrator, CSRF, and the API operator credential', async t => {
+ const temp=await fs.mkdtemp(path.join(os.tmpdir(),'sonuvi-podcast-gateway-'));
+ t.after(()=>fs.rm(temp,{recursive:true,force:true}));
+ const sessionFile=path.join(temp,'sessions.json');
+ const admin='a'.repeat(43), paired='b'.repeat(43), csrf='fixture-csrf';
+ const expiry=Date.now()+3600000;
+ await fs.writeFile(sessionFile,JSON.stringify({version:2,origin:'',sessions:[
+   [admin,{csrf,accessToken:'administrator',refreshToken:'fixture-a',accessExpiresAt:expiry}],
+   [paired,{csrf,accessToken:'controller',refreshToken:'fixture-b',accessExpiresAt:expiry,role:'administrator'}],
+ ]}),{mode:0o600});
+ const calls=[];
+ const api=http.createServer((req,res)=>{
+   req.resume();
+   if(req.url==='/v1/admin/devices'){
+     res.writeHead(req.headers.authorization==='Bearer administrator'?200:403).end();
+     return;
+   }
+   if(req.url==='/podcasts/nightly-status'){
+     res.writeHead(req.headers['x-sonuvi-controller-dispatch']==='mobile-session'?200:403).end();
+     return;
+   }
+   calls.push(req.url);
+   res.writeHead(req.headers['x-track-key']==='fixture-operator'?200:403).end();
+ });
+ const apiPort=await listen(api);t.after(()=>close(api));
+ const gateway=createControllerWebGateway({apiPort,allowLoopbackFixture:true,sessionFile});
+ const web=http.createServer(async (req,res)=>{
+   if (!await gateway(req,res)) res.writeHead(405).end();
+ });
+ const port=await listen(web);t.after(()=>close(web));
+ const origin=`http://127.0.0.1:${port}`;
+ const request=(route,session,withCsrf=true,withKey=true)=>fetch(origin+route,{
+   method:'POST',body:JSON.stringify({days:30,dryRun:true}),headers:{
+     origin,cookie:`sonuvi_controller=${session}`,'content-type':'application/json',
+     ...(withCsrf?{'x-csrf-token':csrf}:{}),...(withKey?{'x-track-key':'fixture-operator'}:{}),
+   },
+ });
+ assert.equal((await fetch(origin+'/podcasts/nightly-status',{headers:{cookie:`sonuvi_controller=${paired}`}})).status,200);
+ assert.equal((await request('/podcasts/cleanup-older-than',paired)).status,403);
+ assert.equal((await request('/podcasts/cleanup-older-than',admin,false)).status,403);
+ assert.equal((await request('/podcasts/nightly-retention',admin,true,false)).status,403);
+ assert.equal((await request('/podcasts/cleanup-older-than',admin)).status,200);
+ assert.ok([404,405].includes((await request('/podcasts/nightly-run',admin)).status));
+ assert.deepEqual(calls,['/podcasts/nightly-retention','/podcasts/cleanup-older-than']);
+});
 test('dispatch is loopback, exact-query, expiry and replay bound, never administration',()=>{
  const secret='fixture',target='/config/browse/albums?q=Jazz';const authorize=createControllerDispatchAuthorizer({secret});
  const req={method:'GET',path:'/config/browse/albums',originalUrl:target,socket:{remoteAddress:'127.0.0.1'},headers:{'x-sonuvi-controller-dispatch':controllerDispatchHeader({secret,target})}};
