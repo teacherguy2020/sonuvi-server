@@ -21,6 +21,8 @@ const expected = {
   manifest: '12cbb472a33ccb972d9caedc1fa9f4f25e68af402c6feea5b11f8ae8b94fb437',
   keyId: 'sonuvi-lab-gate-c-20261105',
   signer: 'w7kQBpYG5LGnoJvbAdiN1O7pde8QZkdEoJU0sIFjYkg',
+  activationCapsule: '53b3411ec29e300dc30c0a2e207705c594e6721052a29f7d1eeef5478265455d',
+  activationCapsuleBytes: 89776,
   assets: {
     'CHECKSUMS.sha256': { sha256: 'a4d12800c792045dc59dace5c2fb2f06899db083dacdeadf3a0a9d0b839ee790', bytes: 708 },
     'LAB-README.md': { sha256: '8ac730c8191faf707adf00ada8404f6730fe68479ed7e62271eca8b860619156', bytes: 505 },
@@ -64,6 +66,7 @@ try {
   const bootstrapPath = path.join(releaseRoot, bootstrap);
   assertExactPublicAsset({ name: bootstrap, bytes: await fs.readFile(bootstrapPath), expectedBytes: expected.bootstrapBytes, expectedSha256: expected.bootstrap });
   assertExactPublicAsset({ name: 'release-envelope.json', bytes: envelopeBytes, expectedBytes: envelopeBytes.length, expectedSha256: expected.envelope });
+  assertExactPublicAsset({ name: 'sonuvi-sftp-bootstrap-activate-v2.sh', bytes: await fs.readFile(new URL('./sonuvi-sftp-bootstrap-activate-v2.sh', import.meta.url)), expectedBytes: expected.activationCapsuleBytes, expectedSha256: expected.activationCapsule });
   // The exact hash above authenticates this tar before its manifest identifies its v2 contract.
   const bootstrapManifest = await readBootstrapKitManifest({ archivePath: bootstrapPath });
   assertBootstrapFlavor({ name: bootstrap, metadata, manifest: bootstrapManifest, expectedVersion: 2, expectedContract: 'sonuvi.gate-c-bootstrap-kit.v2' });

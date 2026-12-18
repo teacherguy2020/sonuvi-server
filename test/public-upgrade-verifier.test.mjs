@@ -102,11 +102,13 @@ test('v2 verifier reads flavor contract from the hash-verified bootstrap-kit man
     '91d4d2fdfe28131f3360fe76a0f5ef19ab5ae4276abf8c51e8858554ffde610f',
     '708', '505', '1944', '898', '155', '113',
     'sonuvi.gate-c-bootstrap-kit.v2',
+    '53b3411ec29e300dc30c0a2e207705c594e6721052a29f7d1eeef5478265455d',
+    '89776',
   ]) assert.ok(source.includes(pin), `missing upgrade pin: ${pin}`);
   assert.match(source, /Object\.entries\(expected\.assets\)/);
   assert.match(source, /verified\.assets\.size !== Object\.keys\(expected\.assets\)\.length/);
   assert.match(source, /metadata\.expiresAt !== null/);
   assert.match(source, /envelope\.keyId !== expected\.keyId/);
   assert.match(source, /'2026-12-19', '2100-01-01', '2500-01-01'/);
-  assert.doesNotMatch(source, /sonuvi-sftp-bootstrap-activate-v2/);
+  assert.match(source, /assertExactPublicAsset\(\{ name: 'sonuvi-sftp-bootstrap-activate-v2\.sh'/);
 });

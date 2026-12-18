@@ -39,13 +39,15 @@ pins. Do not choose an older package merely because an old runbook says
 [`server-installer-2026.12.18-no-deadline-62ea3b11`](https://github.com/teacherguy2020/sonuvi-server/releases/tag/server-installer-2026.12.18-no-deadline-62ea3b11)
 and paired v2 existing-install tag `server-upgrade-2026.12.18-no-deadline-62ea3b11` bind reviewed
 source `1e54338fa647f9b3e9e17ee1dc73a68de89ff169` and release `sonuvi-62ea3b11df2b4987ac80b2c8723d5c8cbd2d7d406b997fd69eba8dde574871d4`.
-Before use, check the published-release and anonymous-verification receipts;
-this documentation does not claim that either publication or anonymous proof
-has completed. Native Local Codex validation is pending and not delivered.
+Both immutable tags are published. The publication receipts record anonymous
+verification that all sixteen assets are byte-identical and pass signature,
+signer, hash, and length checks; independent OpenSSL 3 signature verification
+also passed. External final-pins CI remains pending. Native Local Codex
+validation is pending and not delivered.
 [`verify-public-installer.mjs`](../../scripts/verify-public-installer.mjs) and
 [`verify-public-upgrade.mjs`](../../scripts/verify-public-upgrade.mjs) carry the
-separate exact pins; run or report anonymous download proof only after the
-matching receipts exist. A runtime update does not automatically update either
+separate exact pins; their matching publication and anonymous-verification
+receipts are recorded. A runtime update does not automatically update either
 native-client pin. Signed `expiresAt: null` means no installation deadline;
 hashes, signature, independent signer pin, lengths, SSH trust and ownership
 checks remain mandatory. Pairing/session expiration is separate. The historical

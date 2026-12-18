@@ -32,12 +32,11 @@ for (const [version, script] of [[1, 'verify-public-installer.mjs'], [2, 'verify
     const bootstrap = `sonuvi-bootstrap-kit-v${version}.tar`;
     const archivePath = path.join(root, bootstrap);
     const envelopeBytes = Buffer.from('offline signed-envelope fixture');
-    const capsule = version === 1
-      ? await fs.readFile(new URL('../scripts/sonuvi-sftp-bootstrap-activate-v1.sh', import.meta.url))
-      : null;
+    const capsuleURL = new URL(`../scripts/sonuvi-sftp-bootstrap-activate-v${version}.sh`, import.meta.url);
+    const capsule = await fs.readFile(capsuleURL);
     const expected = {
       envelope: sha256(envelopeBytes),
-      ...(capsule ? { activationCapsule: sha256(capsule), activationCapsuleBytes: capsule.length } : {}),
+      activationCapsule: sha256(capsule), activationCapsuleBytes: capsule.length,
     };
     const manifest = {
       contract: `sonuvi.gate-c-bootstrap-kit.v${version}`, version,
@@ -53,10 +52,10 @@ for (const [version, script] of [[1, 'verify-public-installer.mjs'], [2, 'verify
       expected.bootstrap = sha256(bytes);
     }
     let reads;
-    async function check() {
+    async function check(actualFs = fs) {
       reads = 0;
       let authenticated = false;
-      return run(fs, path, root, bootstrap, expected, envelopeBytes,
+      return run(actualFs, path, root, bootstrap, expected, envelopeBytes,
         { bootstrap: { version, sha256: expected.bootstrap } },
         (args) => {
           assertExactPublicAsset(args);
@@ -78,6 +77,28 @@ for (const [version, script] of [[1, 'verify-public-installer.mjs'], [2, 'verify
     await writeTar(manifest);
     expected.bootstrapBytes++;
     await assert.rejects(check, /length mismatch/);
+    assert.equal(reads, 0);
+    await writeTar(manifest);
+    const alteredCapsuleFs = {
+      ...fs,
+      readFile: async (file, ...args) => {
+        if (file instanceof URL && file.href === capsuleURL.href) {
+          const changed = Buffer.from(capsule);
+          changed[0] ^= 1;
+          return changed;
+        }
+        return fs.readFile(file, ...args);
+      },
+    };
+    await assert.rejects(() => check(alteredCapsuleFs), /hash mismatch/);
+    assert.equal(reads, 0);
+    const lengthChangedCapsuleFs = {
+      ...fs,
+      readFile: async (file, ...args) => file instanceof URL && file.href === capsuleURL.href
+        ? Buffer.concat([capsule, Buffer.from('x')])
+        : fs.readFile(file, ...args),
+    };
+    await assert.rejects(() => check(lengthChangedCapsuleFs), /length mismatch/);
     assert.equal(reads, 0);
     for (const wrong of [
       { ...manifest, contract: 'wrong' },

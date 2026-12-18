@@ -1,13 +1,13 @@
 # Public iOS-guided Server installation
 
-## Current package pins — 2026-12-18 (receipt check required)
+## Current package pins — 2026-12-18 (published)
 
-Sonuvi Server has distinct immutable signed package candidates for fresh installs and existing-server upgrades. Before use, check the published-release and anonymous-verification receipts; these pins do not themselves establish public availability or anonymous proof. Native Local Codex validation is pending and not delivered.
+Sonuvi Server has distinct immutable signed packages for fresh installs and existing-server upgrades. Both tags are published, and publication receipts record anonymous verification that all sixteen assets are byte-identical and pass signature, signer, hash, and length checks; independent OpenSSL 3 signature verification also passed. External final-pins CI remains pending. Native Local Codex validation is pending and not delivered.
 
 | Use | GitHub Release tag | Publication state | Bootstrap |
 | --- | --- | --- | --- |
-| New, clean supported Debian 13 ARM64 host | [`server-installer-2026.12.18-no-deadline-62ea3b11`](https://github.com/teacherguy2020/sonuvi-server/releases/tag/server-installer-2026.12.18-no-deadline-62ea3b11) | Check published-release and anonymous-verification receipts before use | v1 first-install kit |
-| Existing supported Server | [`server-upgrade-2026.12.18-no-deadline-62ea3b11`](https://github.com/teacherguy2020/sonuvi-server/releases/tag/server-upgrade-2026.12.18-no-deadline-62ea3b11) | Check published-release and anonymous-verification receipts before use | v2 existing-install upgrade kit |
+| New, clean supported Debian 13 ARM64 host | [`server-installer-2026.12.18-no-deadline-62ea3b11`](https://github.com/teacherguy2020/sonuvi-server/releases/tag/server-installer-2026.12.18-no-deadline-62ea3b11) | Published; anonymous proof passed | v1 first-install kit |
+| Existing supported Server | [`server-upgrade-2026.12.18-no-deadline-62ea3b11`](https://github.com/teacherguy2020/sonuvi-server/releases/tag/server-upgrade-2026.12.18-no-deadline-62ea3b11) | Published; anonymous proof passed | v2 existing-install upgrade kit |
 
 The signed artifacts target reviewed Server source `1e54338fa647f9b3e9e17ee1dc73a68de89ff169`, share release ID `sonuvi-62ea3b11df2b4987ac80b2c8723d5c8cbd2d7d406b997fd69eba8dde574871d4`, use signer key ID `sonuvi-lab-gate-c-20261105` / SPKI SHA-256 `w7kQBpYG5LGnoJvbAdiN1O7pde8QZkdEoJU0sIFjYkg`, and set `expiresAt: null`. This removes an installation deadline; it does not relax signer, signature, manifest, archive/kit hash, length, SSH host identity, ownership, pairing, or activation protections.
 
@@ -35,7 +35,7 @@ The old LAN listener remains retired. Do not restart it: neither distribution de
 
 ## Anonymous release verification
 
-From this repository with Node 20 or newer, and only after the matching release has both required receipts:
+From this repository with Node 20 or newer:
 
 ```sh
 node scripts/verify-public-installer.mjs
