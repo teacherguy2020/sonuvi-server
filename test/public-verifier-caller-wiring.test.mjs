@@ -21,7 +21,7 @@ for (const [version, script] of [[1, 'verify-public-installer.mjs'], [2, 'verify
     // Execute the actual caller's complete pin/manifest/flavor block, not a
     // duplicated helper invocation. Only import.meta needs a function equivalent.
     const start = source.indexOf('  const bootstrapPath =');
-    const end = source.indexOf('  if (verified.releaseId', start);
+    const end = source.indexOf('  for (const [name, pin] of Object.entries(expected.assets))', start);
     assert.ok(start >= 0 && end > start, 'caller must contain the authenticated manifest block');
     const run = new AsyncFunction('fs', 'path', 'releaseRoot', 'bootstrap', 'expected',
       'envelopeBytes', 'metadata', 'assertExactPublicAsset', 'readBootstrapKitManifest',
@@ -32,14 +32,16 @@ for (const [version, script] of [[1, 'verify-public-installer.mjs'], [2, 'verify
     const bootstrap = `sonuvi-bootstrap-kit-v${version}.tar`;
     const archivePath = path.join(root, bootstrap);
     const envelopeBytes = Buffer.from('offline signed-envelope fixture');
-    const capsule = await fs.readFile(new URL(`../scripts/sonuvi-sftp-bootstrap-activate-v${version}.sh`, import.meta.url));
+    const capsule = version === 1
+      ? await fs.readFile(new URL('../scripts/sonuvi-sftp-bootstrap-activate-v1.sh', import.meta.url))
+      : null;
     const expected = {
       envelope: sha256(envelopeBytes),
-      activationCapsule: sha256(capsule), activationCapsuleBytes: capsule.length,
+      ...(capsule ? { activationCapsule: sha256(capsule), activationCapsuleBytes: capsule.length } : {}),
     };
     const manifest = {
       contract: `sonuvi.gate-c-bootstrap-kit.v${version}`, version,
-      releaseId: 'sonuvi-89ac715cd730145ffe668741ee2063cfcea0e1285beb022d4ec428aeb4c6d8cf',
+      releaseId: 'sonuvi-62ea3b11df2b4987ac80b2c8723d5c8cbd2d7d406b997fd69eba8dde574871d4',
       keyId: 'sonuvi-lab-gate-c-20261105', target: { os: 'linux', architecture: 'arm64' }, files: [],
     };
     async function writeTar(value) {
