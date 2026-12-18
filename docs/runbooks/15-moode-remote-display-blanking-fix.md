@@ -38,6 +38,19 @@ and wake when either:
 
 This preserves wake-on-play while using external target URL control and keeps the display awake during AirPlay and UPnP playback.
 
+### Server transport authority after MPD queue completion (2026-12-06)
+
+`/now-playing` treats a valid empty MPD `currentsong` together with a fresh
+`status: stop` or `idle` as confirmed idle transport, not as a cache failure.
+It returns neutral metadata and `isAirplay: false` / `isUpnp: false`, including
+when the MPD queue still has entries. This lets the authenticated machine
+projection report stop so the watchdog can blank normally. A fresh paused
+status may retain valid MPD artwork, but its state is forced to `pause`; it
+cannot inherit cached `play`. Protocol or connection failures remain
+unavailable/stale and do not claim a confirmed stop. This does not alter DPMS,
+watchdog settings, or source precedence for Qobuz, UPnP, AirPlay, Mills, or Mac
+Music.
+
 ### Attached-display blanking (moOde r1034+)
 
 The external watchdog controls wake-on-play, but it does not start the

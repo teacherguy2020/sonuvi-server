@@ -23,7 +23,9 @@ test('private Mac Music snapshot projects current art and expires with the recei
     albumArtist: 'Example', composer: 'Composer', genre: 'Jazz', trackNumber: 3,
   }));
 
-  let now = Date.now();
+  // Filesystem mtimes may round ahead of Date.now() by a millisecond; keep
+  // this fixture inside the receiver's allowed freshness window.
+  let now = Date.now() + 1_000;
   const read = createMacMusicNowPlaying(file, { now: () => now });
   const current = read();
   assert.equal(current.payload.isMacMusic, true);
@@ -90,14 +92,15 @@ test('Mac Music retains ownership across verified Cavalli PCM rates', async t =>
     version: 1, ownsCavalli: true, outputFormat: 'S32_LE', channels: 2,
     state: 'play', title: 'Fixture', persistentId: '0123456789ABCDEF',
   };
+  const now = () => Date.now() + 1_000;
   for (const rate of [44100, 48000, 88200, 96000, 176400, 192000]) {
     await fs.writeFile(file, JSON.stringify({ ...snapshot, outputSampleRateHz: rate }));
-    const read = createMacMusicNowPlaying(file);
+    const read = createMacMusicNowPlaying(file, { now });
     assert.equal(read()?.payload?.outputSampleRateHz, rate);
   }
   for (const invalid of [{ outputSampleRateHz: 384000 }, { outputFormat: 'SPECIAL' }, { ownsCavalli: false }]) {
     await fs.writeFile(file, JSON.stringify({ ...snapshot, outputSampleRateHz: 192000, ...invalid }));
-    const read = createMacMusicNowPlaying(file);
+    const read = createMacMusicNowPlaying(file, { now });
     assert.equal(read(), null);
   }
 });

@@ -69,6 +69,8 @@ next-track order and the native Live Queue display remain aligned. The ordinary
 `shuffle` action is the same physical queue operation; it is retained as the
 normal mobile/action name, while `shufflequeue` remains a compatibility alias.
 
+Implementation note (2026-12-03): the physical reorder keeps internal queue positions zero-based but translates each `mpc move` source and destination to its required 1-based CLI positions. This also permits a stopped queue with no current track to move a new first item.
+
 The `undoshuffle` action restores the last physical upcoming-only shuffle
 through the same guarded diagnostics path:
 

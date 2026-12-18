@@ -4,20 +4,28 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
+      - 'scripts/public-release-verifier.mjs'
       - 'scripts/verify-public-installer.mjs'
+      - 'scripts/verify-public-upgrade.mjs'
+      - 'test/public-installer-pins.test.mjs'
+      - 'test/public-upgrade-verifier.test.mjs'
       - '.github/workflows/public-installer-verification.yml'
   push:
     branches: [main]
     paths:
+      - 'scripts/public-release-verifier.mjs'
       - 'scripts/verify-public-installer.mjs'
+      - 'scripts/verify-public-upgrade.mjs'
+      - 'test/public-installer-pins.test.mjs'
+      - 'test/public-upgrade-verifier.test.mjs'
       - '.github/workflows/public-installer-verification.yml'
 
 permissions:
   contents: read
 
 jobs:
-  public-downloads:
-    name: Anonymous off-LAN signed package verification
+  public-first-install-downloads:
+    name: Anonymous off-LAN v1 first-install verification
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -27,5 +35,18 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-      - name: Download and verify all public assets without authentication
+      - name: Download and verify every v1 public asset without authentication
         run: node scripts/verify-public-installer.mjs
+  public-existing-install-upgrade-downloads:
+    name: Anonymous off-LAN v2 existing-install upgrade verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Download and verify every v2 public asset without authentication
+        run: node scripts/verify-public-upgrade.mjs

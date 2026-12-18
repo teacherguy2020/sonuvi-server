@@ -6,11 +6,11 @@ This page documents the Last.fm and scrobbling-related portions of `now-playing/
 
 ## Current Sonuvi model
 
-The former mpdscribble control card and hero scrobble controls have been
-removed from the user-facing UI. Sonuvi now owns the centralized Last.fm
-submission path for both MPD/moOde and non-MPD playback. The live deployment
-uses `LASTFM_MPD_MODE=active`; `mpdscribble.service` is disabled and is not
-part of the setup workflow.
+Sonuvi owns the centralized Last.fm submission path for both MPD/moOde and
+non-MPD playback. The user-facing configuration workflow has no separate
+scrobbler daemon controls. The active, shadow, and disabled modes are
+centralized Sonuvi submission modes; they do not require a separate scrobbler
+daemon.
 
 The Config page has two intentionally separate Last.fm areas:
 
@@ -133,7 +133,7 @@ This means the Config page is not just turning Last.fm on/off. It is also shapin
 The Config page explicitly notes:
 - when enabled/configured, Vibe tools are available in Queue Wizard
 - the Last.fm row relies on scrobble history
-- mpdscribble is typical, but not the only possible scrobble source
+- Sonuvi local history exposes qualification and submission state for the configured playback mode
 - the API host needs certain Python dependencies for Vibe:
   - `python3-mpd`
   - `python3-requests`
@@ -208,7 +208,7 @@ These are related but not identical:
 - Vibe metadata uses the existing `lastfm.apiKey` and `lastfm.username` from
   `config/now-playing.config.json`.
 - The two API keys must not be silently substituted for one another.
-- mpdscribble is not part of the active setup or control workflow.
+- no separate scrobbler daemon is part of the setup or control workflow.
 
 When something breaks, check the appropriate side:
 - Is Sonuvi authorization complete and is `LASTFM_MPD_MODE` correct?
@@ -225,11 +225,8 @@ So this is both:
 
 ## Important endpoints / action surfaces
 
-The Sonuvi setup endpoints are listed above. The legacy mpdscribble service
-endpoints may remain for compatibility and diagnostics, but they are not
-linked from the Config page and must not be used as the active scrobbling
-workflow.
-
+Sonuvi Last.fm setup and authorization endpoints are listed above. There are no
+scrobbler daemon status or action endpoints.
 ## User/operator workflow model
 
 A useful current workflow model is:
@@ -276,8 +273,8 @@ This page should stay linked with:
 
 Future deeper verification should clarify:
 - how Vibe uses Last.fm data after config is saved
-- whether mpdscribble is the default live scrobble source in Brian’s current setup or only a supported path
-- what exact status payload the mpdscribble status endpoint returns
+- which configured Sonuvi mode is appropriate for a future deployment
+- how a future diagnostics surface should summarize local submission state
 - which UI surfaces consume `lastfmRecentsReplaceRadio` and `lastfmRecentsMode` most directly
 
 ## Current status
@@ -292,4 +289,4 @@ It is:
 - row-behavior shaping
 - prerequisite-aware integration config
 
-*Last reviewed: 2026-10-30 America/Chicago*
+*Last reviewed: 2026-12-03 America/Chicago*

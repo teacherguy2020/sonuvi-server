@@ -1,6 +1,7 @@
 import path from 'node:path';
 
 import { gateCBootstrapKitReplacementCommand, GATE_C_BOOTSTRAP_REPLACEMENT_CAPSULE_SHA256 } from './sonuvi-gate-c-bootstrap-replacement-contract.mjs';
+import { gateCFirstV2AdmissionCommand, GATE_C_FIRST_V2_ADMISSION_CAPSULE_SHA256 } from './sonuvi-gate-c-first-v2-admission-contract.mjs';
 
 export const GATE_C_SFTP_BOOTSTRAP_CONTRACT = 'sonuvi.gate-c-sftp-bootstrap.v1';
 export const GATE_C_SFTP_BOOTSTRAP_MAX_BYTES = 16 * 1024 * 1024;
@@ -16,6 +17,10 @@ export const GATE_C_SFTP_UPGRADE_BOOTSTRAP_PARTIAL_SUFFIX = '.tar.partial';
 export const GATE_C_SFTP_UPGRADE_BOOTSTRAP_FINAL_SUFFIX = '.tar';
 export const GATE_C_SFTP_UPGRADE_BOOTSTRAP_ACTIVATOR = 'sonuvi_bootstrap_kit_replacement_v1';
 export const GATE_C_SFTP_UPGRADE_BOOTSTRAP_ACTIVATOR_SHA256 = GATE_C_BOOTSTRAP_REPLACEMENT_CAPSULE_SHA256;
+// First admission uses the same content-addressed v2 SFTP transfer but a
+// separate client-pinned capsule and typed v1-only proof.
+export const GATE_C_SFTP_FIRST_V2_ADMISSION_ACTIVATOR = 'sonuvi_first_v2_bootstrap_admission_v1';
+export const GATE_C_SFTP_FIRST_V2_ADMISSION_ACTIVATOR_SHA256 = GATE_C_FIRST_V2_ADMISSION_CAPSULE_SHA256;
 
 const STAGING_SEGMENTS = Object.freeze(GATE_C_SFTP_STAGING_RELATIVE_DIRECTORY.split('/'));
 const UPGRADE_STAGING_SEGMENTS = Object.freeze(GATE_C_SFTP_UPGRADE_STAGING_RELATIVE_DIRECTORY.split('/'));
@@ -202,4 +207,13 @@ export function gateCSftpBootstrapActivationCommand({ sha256: digest, bytes } = 
  */
 export function gateCSftpUpgradeBootstrapActivationCommand(request, { requiresPassword = true } = {}) {
   return gateCBootstrapKitReplacementCommand(request, { requiresPassword });
+}
+
+/**
+ * Fresh v1-only Servers upload the same verified v2 archive, but must use the
+ * separately pinned first-admission capsule. It never routes v1 through the
+ * v2 replacement protocol.
+ */
+export function gateCSftpFirstV2AdmissionCommand(request, { requiresPassword = true } = {}) {
+  return gateCFirstV2AdmissionCommand(request, { requiresPassword });
 }

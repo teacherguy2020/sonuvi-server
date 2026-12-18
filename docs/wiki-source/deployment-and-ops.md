@@ -199,8 +199,6 @@ Examples:
   - verify returned checks/results
 - `/config/moode/browser-url`
   - verify that the real moOde display target changed
-- `/config/services/mpdscribble/action`
-  - verify service status, not just response JSON
 
 ### Real lesson
 A successful runtime-admin response does not automatically prove the intended host/runtime effect happened.

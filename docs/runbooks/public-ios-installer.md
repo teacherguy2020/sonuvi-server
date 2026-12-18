@@ -1,59 +1,47 @@
-# Public iOS-guided server installation
+# Public iOS-guided Server installation
 
-## Current — 2026-12-01
+## Current package pins — 2026-12-18 (published)
 
-The signed first-install Server package is available from the public [GitHub prerelease](https://github.com/teacherguy2020/sonuvi-server/releases/tag/server-installer-2026.12.01-no-deadline-db47bc6a). It is retrievable over normal public HTTPS without GitHub credentials or access to the maintainer's LAN. The Server verifier and Sonuvi iOS 0.1.1 development build 517 both pin this release. Earlier installed apps retain their compiled pins. See [deployment and storage](../wiki-source/deployment-storage.md).
+Sonuvi Server has distinct immutable signed packages for fresh installs and existing-server upgrades. Both tags are published, and publication receipts record anonymous verification that all sixteen assets are byte-identical and pass signature, signer, hash, and length checks; independent OpenSSL 3 signature verification also passed. External final-pins CI remains pending. Native Local Codex validation is pending and not delivered.
 
-### Installation
+| Use | GitHub Release tag | Publication state | Bootstrap |
+| --- | --- | --- | --- |
+| New, clean supported Debian 13 ARM64 host | [`server-installer-2026.12.18-no-deadline-62ea3b11`](https://github.com/teacherguy2020/sonuvi-server/releases/tag/server-installer-2026.12.18-no-deadline-62ea3b11) | Published; anonymous proof passed | v1 first-install kit |
+| Existing supported Server | [`server-upgrade-2026.12.18-no-deadline-62ea3b11`](https://github.com/teacherguy2020/sonuvi-server/releases/tag/server-upgrade-2026.12.18-no-deadline-62ea3b11) | Published; anonymous proof passed | v2 existing-install upgrade kit |
 
-1. Prepare a clean supported Debian 13 ARM64 machine with SSH, administrator/sudo access, and internet connectivity. The phone/tablet must be able to reach that machine. The package does not create the operating system.
-2. Use Sonuvi iOS build 517 or another build verified to carry these package pins. Open guided server setup, enter the host and SSH login, and verify its SSH host key.
-3. Start installation. The app downloads the fixed signed package, verifies its signer, signed non-expiring policy, exact hashes and lengths, and transfers the verified artifacts over pinned SSH. It then guides server ownership, controller pairing and music setup.
-4. Configure the external player and library. Optional Remote Access can be set up later. New installations create their own identities and credentials; maintainer state is not included.
+The signed artifacts target reviewed Server source `1e54338fa647f9b3e9e17ee1dc73a68de89ff169`, share release ID `sonuvi-62ea3b11df2b4987ac80b2c8723d5c8cbd2d7d406b997fd69eba8dde574871d4`, use signer key ID `sonuvi-lab-gate-c-20261105` / SPKI SHA-256 `w7kQBpYG5LGnoJvbAdiN1O7pde8QZkdEoJU0sIFjYkg`, and set `expiresAt: null`. This removes an installation deadline; it does not relax signer, signature, manifest, archive/kit hash, length, SSH host identity, ownership, pairing, or activation protections.
 
-This preview is not an AMD64, Docker, standalone terminal, or existing-server upgrade installer. Do not extract its archive over an existing server. Do not use GitHub's automatic **Source code** archives as installation packages.
+The old LAN listener remains retired. Do not restart it: neither distribution depends on a personal Mac or OpenClaw conversation. Do not substitute one package for the other, unpack a first-install archive over an existing Server, or use GitHub's automatic **Source code** archives.
 
-### Trust and lifecycle
+## Installation boundaries
 
-The immutable published first-install package is bound to:
+1. For a first install, prepare a clean supported Debian 13 ARM64 host with reachable SSH and administrator/sudo access. The mobile device must be able to reach that host.
+2. For an existing Server, use only the exact published v2 package through its guarded upgrade path and recovery flow.
+3. The one-time v1-to-v2 admission remains pinned to the historical December 1 v1 and December 5 v2 candidate; it is not repinned to December 18. Once admitted, ordinary v2 replacement reaches this December 18 v2 kit. The ordinary replacement capsule is unchanged.
+4. Native clients must use their own compiled pins and authenticate the exact release before transfer/activation. Native pin updates, installed-client confirmation, and full end-to-end first-install/upgrade acceptance remain separate native-owner work; publication alone is not that acceptance. Native Local Codex work remains pending and not delivered.
+5. The new-player moOde metadata companion is separately enrolled: generate a dedicated identity, pin the verified host key, install the fixed helper / dispatcher / sudoers rule, then verify bounded protocol readback. Neither package contains a companion private key or automatically provisions one.
+6. Optional podcast storage is staged only. Release installation does not install or enable its mount or timer; separate credential enrollment is required and no private key or site credential is packaged. Retention remains off unless an authenticated administrator explicitly opts in, and deletion requires the documented preview/confirmation flow.
 
-| Field | Value |
-| --- | --- |
-| Release ID | `sonuvi-db47bc6a3b0a7ae53527628916e9ab5cfe6eae1b19cc3741f33c425ca260e7ee` |
-| Source / current Server runtime | `04128096907cd562d38eff2d99cda43412bed42c` |
-| ARM64 archive | `99478404a922ddc6f674b921be9e9c2883f4bfce245ab1328a274cfc03ceb43c` / `54109184` bytes |
-| Manifest | `040d3d9d82ed037541d2c2a37f2fdc1973e5886a3977d58ed9ac2518a24ad97d` |
-| v1 bootstrap | `dc78044040f8f5ee6d032b5177d04976c9ad54b721fab24d28eb4301afc5be54` / `199680` bytes |
-| v1 envelope | `18d2a2f8377447322ca797575a7213111484a0126a06b7ea8d6d9cca0ad22b77` |
-| Ed25519 signer | `w7kQBpYG5LGnoJvbAdiN1O7pde8QZkdEoJU0sIFjYkg` |
+## Pinned identity
 
-The app accepts only the fixed GitHub release path and HTTPS release-CDN redirects. GitHub transport uses system certificate trust; the independently compiled Ed25519 signer and release/manifest/archive/bootstrap/envelope pins still authenticate the installer. The target's SSH host-key and server pairing protections are unchanged. Historical `lab` names and handoff markers are retained provenance, not a requirement to reach a laboratory download server.
+| Field | v1 first install | v2 existing-install upgrade |
+| --- | --- | --- |
+| ARM64 archive | `c456bbef7792f75cc39358569b7dd3c2f8aac006b292c727f3447aec9352c979` / `54205952` bytes | same archive / length |
+| Manifest | `12cbb472a33ccb972d9caedc1fa9f4f25e68af402c6feea5b11f8ae8b94fb437` | same manifest |
+| Bootstrap | `23df1550ca53a441e9b2cfdac07a694f560a00b901446934ffa029719f3aa7b3` / `200192` bytes | `3850bdcb436f1160b586b2872167b43bb929e0852366fc581bcce1288bbecfa1` / `293888` bytes (`sonuvi.gate-c-bootstrap-kit.v2`) |
+| Envelope | `5e56f4f91b47947441384e6b9bc5bae047e38837a6f60ec9cd63be28fc6b4d26` | `8d8a6f4b595dc1bf2db4f2f02c60c4d2b668500f4d6cd047aa35bd4959280e64` |
+| Envelope issued at | `2026-12-18T12:14:47.517Z` | `2026-12-18T12:14:51.598Z` |
+| Ed25519 signer SPKI SHA-256 | `w7kQBpYG5LGnoJvbAdiN1O7pde8QZkdEoJU0sIFjYkg` | same signer |
 
-**The current public installer has no expiration deadline.** Its signed metadata uses `expiresAt: null`; monthly renewal is not required. This is a new immutable publication, not an overwrite of older releases.
-
-Existing-server upgrade remains a separate v2 LAN distribution. It uses the same Server release ID, archive, and manifest above, but its v2 bootstrap is `697f1e3509f1c6814ff6ad7847ea9a34547a2df694070cde10a15f7234022042` (`293376` bytes; inventory `28`), with envelope `9cf97854f0da6722333b437bb0c03ac7d59dac00d66464867707e4bc0ff433f2`. Its fixed activation capsule remains `53b3411ec29e300dc30c0a2e207705c594e6721052a29f7d1eeef5478265455d` (`89776` bytes). Both the v1 and v2 envelopes are signed with `expiresAt: null`. The v2 endpoint remains `https://M4-Mac-mini.local:9443/v1/gate-c/releases/sonuvi-db47bc6a3b0a7ae53527628916e9ab5cfe6eae1b19cc3741f33c425ca260e7ee/`; its TLS identity and trust controls are unchanged. It is not public-ready and is not a first-install substitute.
-
-This documentation/verifier-pin update does not build or require another Server runtime package; the Server runtime remains `04128096907cd562d38eff2d99cda43412bed42c`.
-
-### Verification
+## Anonymous release verification
 
 From this repository with Node 20 or newer:
 
 ```sh
 node scripts/verify-public-installer.mjs
+node scripts/verify-public-upgrade.mjs
 ```
 
-This downloads all eight files anonymously, checks the independently pinned signer, signature, explicit no-deadline policy (including future-date checks), exact checksums and byte counts, and compiled package identities, then removes only its temporary downloads. It never connects to a Sonuvi installation target. The **Public installer downloads** GitHub Actions workflow runs the same proof on an external Ubuntu runner.
+Each verifier is pinned to eight exact release assets, accepts only HTTPS GitHub release-CDN redirects, omits credentials/cookies, uses bounded transfer/time limits, verifies the signed envelope against the independently pinned signer, requires `expiresAt: null`, and validates manifest plus exact archive/kit hashes and lengths. Neither verifier contacts an installation target.
 
-The Apple repository has an opt-in production-path network test (`SONUVI_PUBLIC_INSTALLER_NETWORK_TEST=1`) and deterministic URL/redirect/factory regressions. Build 517 verified both native acquisition paths and was installed on an iPhone and iPad. End-to-end clean-host installation, reboot and an actual upgrade on an existing Server still await acceptance. Exact-package clean-target installation, reboot and optional companion acceptance remain tracked in [server #9](https://github.com/teacherguy2020/sonuvi-server/issues/9) and [iOS #9](https://github.com/teacherguy2020/sonuvi-ios/issues/9).
-
-## Non-expiring release policy — 2026-12-01
-
-Brian explicitly requested “no deadline.” New public first-install envelopes use
-`expiresAt: null`, signed as part of the descriptor. This is no deadline, not a
-far-future timestamp or a verifier bypass. Legacy dated envelopes retain their
-original expiry. Missing or malformed policy fields and unsigned edits fail
-closed. Signature, signer pin, package/manifest/bootstrap hashes, byte counts,
-SSH host verification and ownership checks remain mandatory. Pairing/login
-expiry is unrelated and unchanged. Old installed apps require an app update.
-The existing-install v2 LAN distribution uses its own signed envelope and bootstrap kit.
+A successful anonymous verifier run is distribution evidence only. It does not replace native-client or clean-host end-to-end acceptance, and it does not enroll a new metadata companion player. See also the [knowledge pointer](../now-playing-knowledge/public-installer.md) and [wiki source](../wiki-source/deployment-storage.md).

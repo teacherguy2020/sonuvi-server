@@ -364,7 +364,7 @@ export function createListeningHistoryStore({
       localPlayQualified: true,
       lastfmEligible: source !== 'mpd' || shadowMpd || activeMpd,
       lastfmScrobbleState: source === 'mpd'
-        ? (shadowMpd ? 'mpd-shadow-pending' : 'mpdscribble-authoritative')
+        ? (shadowMpd ? 'mpd-shadow-pending' : (activeMpd ? 'mpd-submission-pending' : 'mpd-scrobbling-disabled'))
         : 'pending',
     });
     if (!event) return { recorded: false, reason: 'missing-metadata' };

@@ -8,7 +8,7 @@ import { runtimeStatePaths } from '../lib/runtime-state-paths.mjs';
 import { writeJsonAtomically } from '../lib/atomic-file.mjs';
 
 export function registerPodcastDownloadRoutes(app, deps) {
-  const { capabilities } = deps;
+  const { capabilities, requireTrackKey } = deps;
   const assertMutation = (capability) => capabilities?.assertExternalMutation(`podcasts.${capability}`);
   const NIGHTLY_STATE_PATH = runtimeStatePaths().podcastsNightlyStatePath;
   const readNightlyState = async () => {
@@ -72,6 +72,42 @@ export function registerPodcastDownloadRoutes(app, deps) {
       throw new Error(`Subscription dir is outside configured podcastRoot: ${subDir}`);
     }
   };
+  const cleanEpisodes = async (subs, days, dryRun) => {
+    const cutoff = Date.now() - days * 86400000;
+    const audio = new Set(['.mp3', '.m4a', '.aac', '.ogg', '.flac', '.wav', '.mp4']);
+    const counts = { scanned: 0, deleted: 0, wouldDelete: 0, failed: 0 };
+    const root = await fsp.realpath(configuredPodcastRoot);
+    if (!dryRun) await assertPodcastRootWritable();
+    for (const sub of subs) {
+      try {
+        const directory = String(sub?.dir || '').trim();
+        if (!directory) continue;
+        assertSubDirWithinRoot(directory);
+        const dir = await fsp.realpath(directory);
+        if (!dir.startsWith(root + path.sep)) throw new Error('Invalid podcast directory');
+        const entries = await fsp.readdir(dir, { withFileTypes: true });
+        for (const entry of entries) {
+          if (!entry.isFile() || entry.name.startsWith('.') || !audio.has(path.extname(entry.name).toLowerCase())) continue;
+          const file = path.join(dir, entry.name);
+          try {
+            const st = await fsp.lstat(file);
+            if (!st.isFile()) continue;
+            counts.scanned += 1;
+            if (st.mtimeMs >= cutoff) continue;
+            counts.wouldDelete += 1;
+            if (dryRun) continue;
+            await fsp.unlink(file);
+            counts.deleted += 1;
+          } catch (error) {
+            if (error.code !== 'ENOENT') counts.failed += 1;
+          }
+        }
+      } catch (error) {
+        if (error.code !== 'ENOENT') counts.failed += 1;
+      }
+    }
+    return counts;
+  };
 
   app.get('/podcasts/nightly-status', async (_req, res) => {
     try {
@@ -84,9 +120,12 @@ export function registerPodcastDownloadRoutes(app, deps) {
 
   app.post('/podcasts/nightly-retention', async (req, res) => {
     try {
+      if (requireTrackKey && !requireTrackKey(req, res)) return;
       assertMutation('nightly-retention');
-      const enabled = !!req.body?.enabled;
-      const days = Math.max(1, Math.min(3650, Number(req.body?.days || 30)));
+      const { enabled, days } = req.body || {};
+      if (typeof enabled !== 'boolean' || !Number.isInteger(days) || days < 1 || days > 3650) {
+        return res.status(400).json({ ok: false, error: 'Choose whether to enable retention and enter 1 to 3650 days.' });
+      }
       const state = await writeNightlyState({ retentionEnabled: enabled, retentionDays: days });
       return res.json({ ok: true, state });
     } catch (e) {
@@ -96,51 +135,26 @@ export function registerPodcastDownloadRoutes(app, deps) {
 
   app.post('/podcasts/cleanup-older-than', async (req, res) => {
     try {
+      if (requireTrackKey && !requireTrackKey(req, res)) return;
       assertMutation('cleanup');
-      const days = Math.max(1, Math.min(3650, Number(req.body?.days || 30)));
-      const dryRun = req.body?.dryRun === true;
-      const cutoff = Date.now() - days * 86400000;
-      const subs = readSubs();
-      let scanned = 0;
-      let deleted = 0;
-      let wouldDelete = 0;
-      const exts = new Set(['.mp3', '.m4a', '.aac', '.ogg', '.flac', '.wav', '.mp4']);
-      for (const sub of subs) {
-        const dir = String(sub?.dir || '').trim();
-        if (!dir) continue;
-        let names = [];
-        try { names = await fsp.readdir(dir); } catch { continue; }
-        for (const name of names) {
-          const ext = path.extname(name).toLowerCase();
-          if (!exts.has(ext)) continue;
-          const full = path.join(dir, name);
-          try {
-            const st = await fsp.stat(full);
-            if (!st.isFile()) continue;
-            scanned += 1;
-            if ((st.mtimeMs || 0) < cutoff) {
-              wouldDelete += 1;
-              if (!dryRun) {
-                await fsp.unlink(full).catch(() => {});
-                deleted += 1;
-              }
-            }
-          } catch {}
-        }
+      const { days, dryRun } = req.body || {};
+      if (typeof dryRun !== 'boolean' || !Number.isInteger(days) || days < 1 || days > 3650) {
+        return res.status(400).json({ ok: false, error: 'Enter 1 to 3650 days and specify whether this is a preview.' });
       }
+      const subs = readSubs();
+      const counts = await cleanEpisodes(subs, days, dryRun);
 
       if (dryRun) {
-        return res.json({ ok: true, dryRun: true, days, scanned, wouldDelete, targets: subs.length });
+        return res.json({ ok: true, dryRun: true, days, ...counts, targets: subs.length });
       }
 
       const state = await writeNightlyState({
-        lastRunAt: new Date().toISOString(),
-        lastRunType: 'cleanup-older-than',
-        retentionDays: days,
-        lastRunScanned: scanned,
-        lastRunDeleted: deleted,
+        lastCleanupAt: new Date().toISOString(),
+        lastCleanupScanned: counts.scanned,
+        lastCleanupDeleted: counts.deleted,
+        lastCleanupFailed: counts.failed,
       });
-      return res.json({ ok: true, days, scanned, deleted, wouldDelete, targets: subs.length, state });
+      return res.json({ ok: true, days, ...counts, targets: subs.length, state });
     } catch (e) {
       return res.status(500).json({ ok: false, error: e?.message || String(e) });
     }
@@ -510,8 +524,9 @@ export function registerPodcastDownloadRoutes(app, deps) {
     }
   });
 
-  app.post('/podcasts/nightly-run', async (_req, res) => {
+  app.post('/podcasts/nightly-run', async (req, res) => {
     try {
+      if (requireTrackKey && !requireTrackKey(req, res)) return;
       assertMutation('nightly-run');
       const subs = readSubs();
       const targets = subs.filter((s) => (s?.autoDownload === true) || (s?.autoLatest === true));
@@ -536,29 +551,13 @@ export function registerPodcastDownloadRoutes(app, deps) {
 
       const stateBefore = await readNightlyState();
       let retentionDeleted = 0;
-      if (stateBefore?.retentionEnabled) {
-        const days = Math.max(1, Math.min(3650, Number(stateBefore?.retentionDays || 30)));
-        const cutoff = Date.now() - days * 86400000;
-        const exts = new Set(['.mp3', '.m4a', '.aac', '.ogg', '.flac', '.wav', '.mp4']);
-        for (const sub of subs) {
-          const dir = String(sub?.dir || '').trim();
-          if (!dir) continue;
-          let names = [];
-          try { names = await fsp.readdir(dir); } catch { continue; }
-          for (const name of names) {
-            const ext = path.extname(name).toLowerCase();
-            if (!exts.has(ext)) continue;
-            const full = path.join(dir, name);
-            try {
-              const st = await fsp.stat(full);
-              if (!st.isFile()) continue;
-              if ((st.mtimeMs || 0) < cutoff) {
-                await fsp.unlink(full).catch(() => {});
-                retentionDeleted += 1;
-              }
-            } catch {}
-          }
-        }
+      let retentionFailed = 0;
+      if (stateBefore?.retentionEnabled === true) {
+        const days = Number(stateBefore.retentionDays);
+        if (!Number.isInteger(days) || days < 1 || days > 3650) throw new Error('Invalid podcast retention age');
+        const counts = await cleanEpisodes(subs, days, false);
+        retentionDeleted = counts.deleted;
+        retentionFailed = counts.failed;
       }
 
       const state = await writeNightlyState({
@@ -569,9 +568,10 @@ export function registerPodcastDownloadRoutes(app, deps) {
         lastRunSkipped: skipped,
         lastRunFailed: failed,
         lastRunDeleted: retentionDeleted,
+        lastRunRetentionFailed: retentionFailed,
       });
 
-      return res.json({ ok: true, targets: targets.length, downloaded, skipped, failed, retentionDeleted, results, state });
+      return res.json({ ok: true, targets: targets.length, downloaded, skipped, failed, retentionDeleted, retentionFailed, results, state });
     } catch (e) {
       return res.status(500).json({ ok: false, error: e?.message || String(e) });
     }

@@ -67,6 +67,19 @@ const RELEASE_CONFIG_FILES = new Set([
 
 const RELEASE_COMPANION_FILES = new Set([
   'docs/runbooks/fresh-installer-baseline.md',
+  // Optional podcast storage is staged inside a signed release for an
+  // administrator to install deliberately; it never activates a mount,
+  // service, timer, or retention policy during release activation.
+  'docs/runbooks/sonuvi-server-operations.md',
+  'scripts/build-podcast-storage.sh',
+  'ops/systemd/var-lib-sonuvi-music-Podcasts.mount.in',
+  'ops/systemd/sonuvi-api.service.d/60-podcast-storage.conf',
+  'ops/moode-metadata/README.md',
+  'ops/moode-metadata/moode-metadata-helper.py',
+  'ops/moode-metadata/sonuvi-metadata-dispatcher',
+  'ops/moode-metadata/sonuvi-metadata.sudoers',
+  'ops/systemd/sonuvi-podcast-nightly.service',
+  'ops/systemd/sonuvi-podcast-nightly.timer',
   'ops/moode-overrides/sonuvi-display/ROLLOUT.md',
   'ops/moode-overrides/sonuvi-display/dispatcher.py',
   'ops/moode-overrides/sonuvi-display/apply.py',

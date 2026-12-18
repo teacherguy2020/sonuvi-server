@@ -1,6 +1,9 @@
 <!doctype html>
 <html lang="en">
 <head>
+  <script src="/__controller/config.js"></script>
+  <script src="scripts/controller-browser-auth.js"></script>
+  <script src="scripts/now-playing-art.js?v=20261028-https1"></script>
   <script src="scripts/runtime-auth.js?v=20261024-h2"></script>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
@@ -210,7 +213,7 @@
 
     <div id="sections"></div>
   </div>
-  <script src="scripts/library-health.js?v=20260323-04"></script>
+  <script src="scripts/library-health.js?v=20261208-https2"></script>
 <script src="scripts/theme-toggle.js?v=20260216-1"></script>
 
 <script>
@@ -218,8 +221,7 @@
   try {
     const link = document.getElementById('podcastsNavLink');
     if (!link) return;
-    const apiPort = (location.port === '8101') ? '3101' : '3000';
-    const apiBase = `${location.protocol}//${location.hostname}:${apiPort}`;
+    const apiBase = globalThis.NPArt?.apiBase?.() || location.origin;
     const r = await fetch(`${apiBase}/config/runtime`, { cache: 'no-store' });
     const j = await r.json().catch(() => ({}));
     const enabled = !!(r.ok && j?.ok && j?.config?.features?.podcasts);

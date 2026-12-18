@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { GATE_C_BOOTSTRAP_KIT_FILES } from './sonuvi-gate-c-bootstrap-kit.mjs';
 import { GATE_C_UPGRADE_BOOTSTRAP_KIT_FILES } from './sonuvi-gate-c-upgrade-bootstrap-kit.mjs';
 import { validateBootstrapHistory } from './sonuvi-bootstrap-history.mjs';
 
@@ -166,6 +167,9 @@ function admissionGuardConfiguration({
   return Object.freeze({
     activeKit: `${root}/bootstrap-kit-v2`,
     activeKitFiles: GATE_C_UPGRADE_BOOTSTRAP_KIT_FILES,
+    firstAdmissions: `${root}/bootstrap-kit-first-v2-admissions`,
+    firstAdmissionV1Kit: `${root}/bootstrap-kit-v1`,
+    firstAdmissionV1KitFiles: GATE_C_BOOTSTRAP_KIT_FILES,
     contract: GATE_C_BOOTSTRAP_ADMISSION_CONTRACT,
     expectedGID: guardIdentity(expectedGID, 'bootstrap admission group'),
     expectedUID: guardIdentity(expectedUID, 'bootstrap admission owner'),
@@ -213,6 +217,22 @@ const digestPattern = /^[a-f0-9]{64}$/;
 const targetPattern = /^sonuvi-target-v1-[a-f0-9]{64}$/;
 const ACTIVE_KIT_FILES = Object.freeze([...CONFIG.activeKitFiles]);
 const ACTIVE_KIT_FILE_SET = new Set(ACTIVE_KIT_FILES);
+const FIRST_V1_KIT_FILES = Object.freeze([...CONFIG.firstAdmissionV1KitFiles]);
+const FIRST_V1_KIT_FILE_SET = new Set(FIRST_V1_KIT_FILES);
+const FIRST_ADMISSION_CONTRACT = 'sonuvi.gate-c-first-v2-bootstrap-admission.v1';
+const FIRST_INTENT_KEYS = Object.freeze([
+  'contract', 'createdAt', 'expectedServerReleaseId', 'initialV2State', 'installedServerManifestSHA256', 'operationId', 'replacementKitBytes', 'replacementKitSHA256',
+  'replacementManifestSHA256', 'replacementReleaseId', 'signedEnvelopeSHA256', 'signedV1EnvelopeSHA256', 'sshGID', 'sshUID', 'sshUser',
+  'targetIdentity', 'v1BootstrapKitSHA256', 'v1BootstrapReleaseId', 'v1ManifestSHA256', 'v1TrustAnchorSHA256',
+]);
+const FIRST_JOURNAL_KEYS = Object.freeze([...FIRST_INTENT_KEYS, 'state', 'updatedAt']);
+const firstOperationIdPattern = /^bfa_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const sshUserPattern = /^[A-Za-z0-9_-]{1,64}$/;
+const FIRST_JOURNAL_STATES = Object.freeze(['preparing', 'prepared', 'promoted', 'committed', 'aborted_before_promotion']);
+const FIRST_JOURNAL_STATE_SET = new Set(FIRST_JOURNAL_STATES);
+const FIRST_JOURNAL_STATE_ORDER = Object.freeze(Object.fromEntries(FIRST_JOURNAL_STATES.map((state, index) => [state, index])));
+const FIRST_JOURNAL_TEMPORARY_GENERATIONS = 8;
+const FIRST_INTENT_TEMPORARY_NAME = '.intent.json-intent.tmp';
 
 function failClosed() { throw new Error('bootstrap_recovery_required'); }
 function modeOf(stat) { return stat.mode & 0o7777; }
@@ -275,8 +295,9 @@ async function assertActiveKitTree(directory = CONFIG.activeKit) {
   const activeMarker = await marker(directory);
   const manifestPath = path.join(directory, 'bootstrap-kit-manifest.json');
   await requiredEntry(manifestPath, 'file', 0o600);
+  let manifestBytes;
   let manifest;
-  try { manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8')); } catch { failClosed(); }
+  try { manifestBytes = await fs.readFile(manifestPath); manifest = JSON.parse(manifestBytes.toString('utf8')); } catch { failClosed(); }
   if (!validActiveKitManifest(manifest)) failClosed();
   const legacyFiles = ACTIVE_KIT_FILES.filter(file => ![
     'src/lib/master-configuration-migration.mjs', 'src/lib/master-configuration-transaction.mjs',
@@ -322,7 +343,248 @@ async function assertActiveKitTree(directory = CONFIG.activeKit) {
   }).sort((left, right) => left.path.localeCompare(right.path));
   if (JSON.stringify(manifestFiles) !== JSON.stringify(actual)
     || JSON.stringify(actual.map((file) => file.path)) !== JSON.stringify(inventory)) failClosed();
-  return { marker: activeMarker, manifest };
+  return { marker: activeMarker, manifest, manifestSHA256: crypto.createHash('sha256').update(manifestBytes).digest('hex'), directory };
+}
+function firstTrustFingerprint(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)
+    || Object.keys(value).length < 1 || Object.keys(value).length > 32) failClosed();
+  const normalized = [];
+  for (const keyId of Object.keys(value).sort()) {
+    const pem = value[keyId];
+    if (!/^[a-z0-9][a-z0-9._-]{2,80}$/i.test(keyId) || typeof pem !== 'string' || pem.length > 16 * 1024) failClosed();
+    let key;
+    try { key = crypto.createPublicKey(pem); } catch { failClosed(); }
+    if (key.asymmetricKeyType !== 'ed25519') failClosed();
+    normalized.push([keyId, key.export({ type: 'spki', format: 'der' }).toString('base64')]);
+  }
+  return crypto.createHash('sha256').update(JSON.stringify(normalized)).digest('hex');
+}
+async function firstKitTrustFingerprint(directory) {
+  const anchor = path.join(directory, 'etc', 'sonuvi', 'release-trust-anchors.json');
+  await requiredEntry(anchor, 'file', 0o600);
+  let anchors;
+  try { anchors = JSON.parse(await fs.readFile(anchor, 'utf8')); } catch { failClosed(); }
+  return firstTrustFingerprint(anchors);
+}
+function validFirstV1Manifest(value) {
+  return sameKeys(value, ['contract', 'files', 'keyId', 'releaseId', 'target', 'version'])
+    && value.contract === 'sonuvi.gate-c-bootstrap-kit.v1' && value.version === 1
+    && releasePattern.test(value.releaseId) && typeof value.keyId === 'string'
+    && /^[a-z0-9][a-z0-9._-]{2,80}$/i.test(value.keyId)
+    && sameKeys(value.target, ['architecture', 'os'])
+    && value.target.os === 'linux' && value.target.architecture === 'arm64' && Array.isArray(value.files);
+}
+async function assertFirstV1Kit(intent) {
+  if (FIRST_V1_KIT_FILES.length === 0 || FIRST_V1_KIT_FILE_SET.size !== FIRST_V1_KIT_FILES.length) failClosed();
+  await requiredEntry(CONFIG.firstAdmissionV1Kit, 'directory', 0o700);
+  const markerPath = path.join(CONFIG.firstAdmissionV1Kit, '.sonuvi-bootstrap-kit-v1.sha256');
+  const markerStat = await requiredEntry(markerPath, 'file', 0o600);
+  if (markerStat.nlink !== 1 || markerStat.size < 1 || markerStat.size > 128) failClosed();
+  let markerValue;
+  try { markerValue = (await fs.readFile(markerPath, 'utf8')).trim(); } catch { failClosed(); }
+  if (!digestPattern.test(markerValue) || markerValue !== intent.v1BootstrapKitSHA256) failClosed();
+  const manifestPath = path.join(CONFIG.firstAdmissionV1Kit, 'bootstrap-kit-manifest.json');
+  const manifestStat = await requiredEntry(manifestPath, 'file', 0o600);
+  if (manifestStat.nlink !== 1 || manifestStat.size < 2 || manifestStat.size > 128 * 1024) failClosed();
+  let manifestBytes;
+  let manifest;
+  try { manifestBytes = await fs.readFile(manifestPath); manifest = JSON.parse(manifestBytes.toString('utf8')); } catch { failClosed(); }
+  if (crypto.createHash('sha256').update(manifestBytes).digest('hex') !== intent.v1ManifestSHA256
+    || !validFirstV1Manifest(manifest) || manifest.releaseId !== intent.v1BootstrapReleaseId) failClosed();
+  const paths = manifest.files.map((file) => file && file.path).sort();
+  if (JSON.stringify(paths) !== JSON.stringify(FIRST_V1_KIT_FILES)) failClosed();
+  const actual = [];
+  const visited = [];
+  async function walk(directory, relative = '') {
+    let entries;
+    try { entries = await fs.readdir(directory, { withFileTypes: true }); } catch { failClosed(); }
+    for (const entry of entries.sort((left, right) => left.name.localeCompare(right.name))) {
+      const candidate = path.join(directory, entry.name);
+      const child = relative ? path.posix.join(relative, entry.name) : entry.name;
+      let stat;
+      try { stat = await fs.lstat(candidate); } catch { failClosed(); }
+      if (stat.isSymbolicLink() || stat.uid !== CONFIG.expectedUID || stat.gid !== CONFIG.expectedGID) failClosed();
+      if (stat.isDirectory()) {
+        if (modeOf(stat) !== 0o700) failClosed();
+        visited.push(child);
+        await walk(candidate, child);
+      } else if (stat.isFile()) {
+        if (modeOf(stat) !== 0o600 || stat.nlink !== 1) failClosed();
+        visited.push(child);
+        if (child === '.sonuvi-bootstrap-kit-v1.sha256' || child === 'bootstrap-kit-manifest.json') continue;
+        if (!FIRST_V1_KIT_FILE_SET.has(child)) failClosed();
+        let bytes;
+        try { bytes = await fs.readFile(candidate); } catch { failClosed(); }
+        actual.push({ path: child, bytes: bytes.length, sha256: crypto.createHash('sha256').update(bytes).digest('hex') });
+      } else failClosed();
+    }
+  }
+  await walk(CONFIG.firstAdmissionV1Kit);
+  actual.sort((left, right) => left.path.localeCompare(right.path));
+  const expectedTree = [...FIRST_V1_KIT_FILES, 'bootstrap-kit-manifest.json', '.sonuvi-bootstrap-kit-v1.sha256', ...expectedDirectories(FIRST_V1_KIT_FILES)].sort();
+  if (JSON.stringify(visited.sort()) !== JSON.stringify(expectedTree)) failClosed();
+  const manifestFiles = manifest.files.map((file) => {
+    if (!sameKeys(file, ['bytes', 'path', 'sha256']) || !FIRST_V1_KIT_FILE_SET.has(file.path)
+      || !Number.isSafeInteger(file.bytes) || file.bytes < 0 || !digestPattern.test(file.sha256)) failClosed();
+    return { path: file.path, bytes: file.bytes, sha256: file.sha256 };
+  }).sort((left, right) => left.path.localeCompare(right.path));
+  if (JSON.stringify(manifestFiles) !== JSON.stringify(actual)) failClosed();
+  if (await firstKitTrustFingerprint(CONFIG.firstAdmissionV1Kit) !== intent.v1TrustAnchorSHA256) failClosed();
+  return { marker: markerValue, manifest };
+}
+function validFirstFields(value, operationId) {
+  return value.contract === FIRST_ADMISSION_CONTRACT && value.operationId === operationId && firstOperationIdPattern.test(value.operationId)
+    && targetPattern.test(value.targetIdentity) && sshUserPattern.test(value.sshUser)
+    && Number.isSafeInteger(value.sshUID) && value.sshUID >= 1 && Number.isSafeInteger(value.sshGID) && value.sshGID >= 1
+    && releasePattern.test(value.expectedServerReleaseId) && value.initialV2State === 'absent'
+    && digestPattern.test(value.installedServerManifestSHA256)
+    && releasePattern.test(value.v1BootstrapReleaseId) && digestPattern.test(value.v1BootstrapKitSHA256) && digestPattern.test(value.v1ManifestSHA256)
+    && digestPattern.test(value.v1TrustAnchorSHA256) && digestPattern.test(value.signedV1EnvelopeSHA256)
+    && releasePattern.test(value.replacementReleaseId) && digestPattern.test(value.replacementKitSHA256)
+    && digestPattern.test(value.replacementManifestSHA256)
+    && Number.isSafeInteger(value.replacementKitBytes) && value.replacementKitBytes >= 1 && value.replacementKitBytes <= 16 * 1024 * 1024
+    && digestPattern.test(value.signedEnvelopeSHA256) && validTimestamp(value.createdAt);
+}
+function validFirstIntent(value, operationId) {
+  return sameKeys(value, FIRST_INTENT_KEYS) && validFirstFields(value, operationId);
+}
+function validFirstJournalState(value, operationId, allowedStates = FIRST_JOURNAL_STATE_SET) {
+  return sameKeys(value, FIRST_JOURNAL_KEYS) && validFirstFields(value, operationId)
+    && allowedStates.has(value.state) && validTimestamp(value.updatedAt) && Date.parse(value.updatedAt) >= Date.parse(value.createdAt);
+}
+function validFirstJournal(value, operationId) {
+  return validFirstJournalState(value, operationId, new Set(['committed', 'aborted_before_promotion']));
+}
+function firstJournalTimestamp(intent, state) {
+  if (!FIRST_JOURNAL_STATE_SET.has(state)) failClosed();
+  const timestamp = new Date(Date.parse(intent.createdAt) + FIRST_JOURNAL_STATE_ORDER[state]).toISOString();
+  if (!validTimestamp(timestamp)) failClosed();
+  return timestamp;
+}
+function firstJournalFromIntent(intent, state) {
+  return { ...intent, state, updatedAt: firstJournalTimestamp(intent, state) };
+}
+function firstTemporaryDescriptor(name) {
+  if (name === FIRST_INTENT_TEMPORARY_NAME) return { kind: 'intent', state: null, generation: 0 };
+  const match = /^\.journal\.json-(preparing|prepared|promoted|committed|aborted_before_promotion)-([0-7])\.tmp$/.exec(name);
+  if (!match || Number(match[2]) >= FIRST_JOURNAL_TEMPORARY_GENERATIONS) return null;
+  return { kind: 'journal', state: match[1], generation: Number(match[2]) };
+}
+function firstCanonicalBytes(value) { return Buffer.from(JSON.stringify(value) + '\n', 'utf8'); }
+function firstPrefix(bytes, complete) {
+  return bytes.length <= complete.length && complete.subarray(0, bytes.length).equals(bytes);
+}
+function sameFirstInode(left, right) { return left.dev === right.dev && left.ino === right.ino; }
+async function firstJsonAt(directory, name, validator, operationId) {
+  const candidate = path.join(directory, name);
+  const stat = await requiredEntry(candidate, 'file', 0o600);
+  if (![1, 2].includes(stat.nlink) || stat.size < 2 || stat.size > 64 * 1024) failClosed();
+  let bytes;
+  let value;
+  try { bytes = await fs.readFile(candidate); value = JSON.parse(bytes.toString('utf8')); } catch { failClosed(); }
+  if (bytes.length !== stat.size || !validator(value, operationId) || !bytes.equals(firstCanonicalBytes(value))) failClosed();
+  return { value, stat, bytes };
+}
+async function firstTemporaryAt(directory, name, descriptor) {
+  const candidate = path.join(directory, name);
+  const stat = await requiredEntry(candidate, 'file', 0o600);
+  if (![1, 2].includes(stat.nlink) || stat.size > 64 * 1024) failClosed();
+  let bytes;
+  try { bytes = await fs.readFile(candidate); } catch { failClosed(); }
+  if (bytes.length !== stat.size) failClosed();
+  return { name, descriptor, stat, bytes };
+}
+function sameFirstIntent(intent, journal) {
+  return FIRST_INTENT_KEYS.every((key) => intent[key] === journal[key]);
+}
+async function assertFirstV2AdmissionEvidence() {
+  const root = await optionalEntry(CONFIG.firstAdmissions);
+  if (!root) return null;
+  if (!trusted(root, 'directory', 0o700)) failClosed();
+  let entries;
+  try { entries = await fs.readdir(CONFIG.firstAdmissions, { withFileTypes: true }); } catch { failClosed(); }
+  if (entries.length < 1 || entries.length > 128) failClosed();
+  const records = [];
+  for (const entry of entries) {
+    if (!entry.isDirectory() || entry.isSymbolicLink() || !firstOperationIdPattern.test(entry.name)) failClosed();
+    const directory = path.join(CONFIG.firstAdmissions, entry.name);
+    await requiredEntry(directory, 'directory', 0o700);
+    let children;
+    try { children = await fs.readdir(directory, { withFileTypes: true }); } catch { failClosed(); }
+    if (children.length > 44) failClosed();
+    const names = new Set();
+    const temporaries = [];
+    for (const child of children) {
+      if (child.isSymbolicLink() || names.has(child.name)) failClosed();
+      names.add(child.name);
+      const item = path.join(directory, child.name);
+      if (child.name === 'candidate') {
+        await requiredEntry(item, 'directory', 0o700);
+        continue;
+      }
+      if (['intent.json', 'journal.json', 'incoming.tar'].includes(child.name)) {
+        const stat = await requiredEntry(item, 'file', 0o600);
+        if ((child.name === 'incoming.tar' && stat.nlink !== 1)
+          || (child.name !== 'incoming.tar' && ![1, 2].includes(stat.nlink))) failClosed();
+        continue;
+      }
+      const descriptor = firstTemporaryDescriptor(child.name);
+      if (!descriptor) failClosed();
+      temporaries.push(await firstTemporaryAt(directory, child.name, descriptor));
+    }
+    if (!names.has('intent.json') || !names.has('journal.json')) failClosed();
+    const intentFile = await firstJsonAt(directory, 'intent.json', validFirstIntent, entry.name);
+    const intent = intentFile.value;
+    const intentReceipts = temporaries.filter((temporary) => temporary.descriptor.kind === 'intent');
+    if (intentReceipts.length > 1) failClosed();
+    if (intentReceipts.length === 1) {
+      const receipt = intentReceipts[0];
+      if (intentFile.stat.nlink !== 2 || receipt.stat.nlink !== 2 || !sameFirstInode(intentFile.stat, receipt.stat)
+        || !receipt.bytes.equals(intentFile.bytes)) failClosed();
+    } else if (intentFile.stat.nlink !== 1) failClosed();
+
+    const journalFile = await firstJsonAt(directory, 'journal.json', validFirstJournal, entry.name);
+    const journal = journalFile.value;
+    if (!sameFirstIntent(intent, journal)) failClosed();
+    const journalReceipts = temporaries.filter((temporary) => temporary.descriptor.kind === 'journal');
+    let currentReceipt = null;
+    for (const receipt of journalReceipts) {
+      const expected = firstCanonicalBytes(firstJournalFromIntent(intent, receipt.descriptor.state));
+      if (!firstPrefix(receipt.bytes, expected)) failClosed();
+      const current = journal.state === receipt.descriptor.state;
+      if (receipt.stat.nlink === 2) {
+        if (!current || currentReceipt || journalFile.stat.nlink !== 2 || !sameFirstInode(journalFile.stat, receipt.stat)
+          || !receipt.bytes.equals(expected) || !journalFile.bytes.equals(expected)) failClosed();
+        currentReceipt = receipt;
+      } else if (receipt.stat.nlink !== 1 || (current && receipt.bytes.equals(expected))) failClosed();
+    }
+    if ((journalFile.stat.nlink === 2 && !currentReceipt) || (journalFile.stat.nlink === 1 && currentReceipt)) failClosed();
+    if (journal.state === 'committed' && names.has('candidate')) failClosed();
+    records.push({ directory, intent, journal });
+  }
+  records.sort((left, right) => Date.parse(left.intent.createdAt) - Date.parse(right.intent.createdAt));
+  let previous = null;
+  for (const record of records) {
+    if (previous && (Date.parse(record.intent.createdAt) <= Date.parse(previous.intent.createdAt)
+      || record.intent.targetIdentity !== previous.intent.targetIdentity
+      || record.intent.v1BootstrapKitSHA256 !== previous.intent.v1BootstrapKitSHA256
+      || record.intent.v1ManifestSHA256 !== previous.intent.v1ManifestSHA256
+      || record.intent.v1TrustAnchorSHA256 !== previous.intent.v1TrustAnchorSHA256)) failClosed();
+    previous = record;
+  }
+  const committed = records.filter((record) => record.journal.state === 'committed');
+  if (committed.length !== 1) failClosed();
+  const admitted = committed[0].intent;
+  const v1 = await assertFirstV1Kit(admitted);
+  if (v1.marker !== admitted.v1BootstrapKitSHA256 || v1.manifest.releaseId !== admitted.v1BootstrapReleaseId) failClosed();
+  return admitted;
+}
+async function assertFirstAdmissionKit(firstAdmission, kits) {
+  if (!firstAdmission) return;
+  const kit = kits.get(firstAdmission.replacementKitSHA256);
+  if (!kit || kit.manifest.releaseId !== firstAdmission.replacementReleaseId
+    || kit.manifestSHA256 !== firstAdmission.replacementManifestSHA256
+    || await firstKitTrustFingerprint(kit.directory) !== firstAdmission.v1TrustAnchorSHA256) failClosed();
 }
 function validJournal(value, operationId) {
   return sameKeys(value, JOURNAL_KEYS)
@@ -516,8 +778,12 @@ async function assertInitialJournalRecovery(operationId, active) {
 async function assertAdmitted() {
   await requiredEntry(CONFIG.root, 'directory', 0o700);
   const active = await assertActiveKitTree();
+  const firstAdmission = await assertFirstV2AdmissionEvidence();
   const replacementRoot = await optionalEntry(CONFIG.replacements);
-  if (!replacementRoot) return;
+  if (!replacementRoot) {
+    await assertFirstAdmissionKit(firstAdmission, new Map([[active.marker, active]]));
+    return;
+  }
   if (!trusted(replacementRoot, 'directory', 0o700)) failClosed();
   let entries;
   try { entries = await fs.readdir(CONFIG.replacements, { withFileTypes: true }); } catch { failClosed(); }
@@ -588,6 +854,7 @@ async function assertAdmitted() {
     if (!temporaries.has(operationId) || !intents.has(operationId)) failClosed();
   }
   validateBootstrapHistory(records, active);
+  await assertFirstAdmissionKit(firstAdmission, kits);
 }
 function response(operation, code) {
   return {

@@ -110,6 +110,44 @@ acceptance is claimed until a separately authorized reboot and functional test.
 
 ## Maintenance and manual rollback
 
+### Podcast storage on the guided moOde installation
+
+When the configured podcast root is `/var/lib/sonuvi/music/Podcasts`, guided
+music setup mounts its parent read-only. A Server that downloads podcasts can
+mount the existing Podcasts directory separately over CIFS. The music
+mount stays read-only and all existing podcast paths and MPD entries still
+refer to the same files.
+
+A published, verified release stages `scripts/build-podcast-storage.sh` and its
+mount/drop-in templates for an administrator to use deliberately; source
+availability alone is **not** publication or host authorization. Use the
+script with a new staging directory, the CIFS source from `systemctl show
+var-lib-sonuvi-music.mount -p What --value`, and the numeric UID and GID of the
+Sonuvi API account. Validate that the existing credentials can write to the
+Podcasts subdirectory before installing the generated mount unit and API
+drop-in under `/etc/systemd/system`. The package contains no site CIFS
+credentials or SMB host pin: a new host needs its separate SMB companion
+credential enrollment before this optional setup. Reload systemd and start the
+child mount before restarting the Sonuvi pair. Verify the parent is still
+read-only, the API namespace can write to Podcasts, and a download saves an
+episode at its existing MPD path. A missing child mount leaves Podcasts on the
+read-only parent and the API can still run. Neither release staging nor
+activation installs, enables, or deletes this optional setup.
+
+To roll back, remove the generated API drop-in and reload and restart the
+Sonuvi pair, then stop and remove the child mount unit and reload again.
+
+Install `ops/systemd/sonuvi-podcast-nightly.service` and its matching timer
+only on Servers that use Podcasts, after checking for a legacy cron entry.
+An enabled timer runs at 02:15 in that host's local systemd timezone; the
+reference Server's Central timezone is not a guarantee for a new host. Timer
+installation and release activation do not enable retention or delete episodes.
+Retention stays off until an authenticated administrator explicitly saves that
+choice; manual cleanup always starts with a preview and requires confirmation
+before deletion. The scheduler uses the Server's existing protected
+authentication and honors only that saved retention choice. Do not put a Track
+Key in cron, unit arguments, or environment files.
+
 Config Save now submits only changed editable settings, rejects protected fields,
 and lets an authenticated administrator read back four ordinary media paths.
 Credentials and environment-managed settings remain protected. A no-op does not

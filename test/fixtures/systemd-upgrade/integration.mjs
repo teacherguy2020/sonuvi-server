@@ -20,9 +20,19 @@ const healthFailurePath = '/run/sonuvi-upgrade-fixture-fail-health';
 const preservedState = Object.freeze({
   'protected/administrator.json': '{"contract":"fixture.admin","identity":"preserve-me"}\n',
   'protected/controller.json': '{"contract":"fixture.controller","identity":"preserve-me"}\n',
+  // This is deliberately state, never release payload. The fixture proves an
+  // activation does not rewrite a site's SMB credential or retention choice.
+  'protected/music-share.credentials': 'username=fixture\npassword=fixture-smb-secret\n',
   'data/server-identity.json': '{"serverId":"fixture-server-identity"}\n',
   'config/now-playing.config.json': '{"ports":{"api":3101,"ui":8101},"fixture":true}\n',
   'data/library-browse-index.json': '{"schema":"now-playing.browse-index.v2","items":[]}\n',
+  'data/podcasts/nightly-state.json': '{"retentionEnabled":true,"retentionDays":60,"lastRunDeleted":3}\n',
+});
+const preservedPodcastSystemdFiles = Object.freeze({
+  'var-lib-sonuvi-music-Podcasts.mount': '[Unit]\nDescription=Existing fixture podcast mount\n\n[Mount]\nWhat=//fixture.example/music/Podcasts\nWhere=/var/lib/sonuvi/music/Podcasts\nType=cifs\nOptions=credentials=/var/lib/sonuvi/protected/music-share.credentials\n',
+  'sonuvi-api.service.d/60-podcast-storage.conf': '[Service]\nEnvironment=SONUVI_PODCAST_FIXTURE=preserve\n',
+  'sonuvi-podcast-nightly.service': '[Unit]\nDescription=Existing fixture podcast maintenance\n\n[Service]\nType=oneshot\nExecStart=/usr/bin/true\n',
+  'sonuvi-podcast-nightly.timer': '[Unit]\nDescription=Existing fixture podcast timer\n\n[Timer]\nOnCalendar=*-*-* 02:15:00\n\n[Install]\nWantedBy=timers.target\n',
 });
 
 async function run(command, args, options = {}) {
@@ -33,6 +43,7 @@ async function write(root, relative, value, mode = 0o644) {
   const target = path.join(root, relative);
   await fs.mkdir(path.dirname(target), { recursive: true, mode: 0o755 });
   await fs.writeFile(target, value, { mode });
+  await fs.chmod(target, mode);
 }
 
 async function makeSource(root) {
@@ -63,6 +74,15 @@ async function makeSource(root) {
     'config/now-playing.config.example.json': '{}\n',
     'ops/systemd/sonuvi-api.service.in': '[Service]\nExecStart=/usr/bin/node api.mjs\n',
     'ops/systemd/sonuvi-web.service.in': '[Service]\nExecStart=/usr/bin/node web.mjs\n',
+    'ops/systemd/sonuvi-alexa-public.service': '[Service]\nType=oneshot\nExecStart=/usr/bin/true\n',
+    'ops/systemd/sonuvi-alexa-public-reconcile.service': '[Service]\nType=oneshot\nExecStart=/usr/bin/true\n',
+    'ops/systemd/sonuvi-alexa-public-reconcile.timer': '[Timer]\nOnCalendar=hourly\n',
+    'ops/systemd/var-lib-sonuvi-music-Podcasts.mount.in': '[Mount]\nWhat=@MUSIC_SHARE@/Podcasts\nWhere=/var/lib/sonuvi/music/Podcasts\n',
+    'ops/systemd/sonuvi-api.service.d/60-podcast-storage.conf': '[Service]\nReadWritePaths=-/var/lib/sonuvi/music/Podcasts\n',
+    'ops/systemd/sonuvi-podcast-nightly.service': '[Service]\nType=oneshot\nExecStart=/usr/bin/true\n',
+    'ops/systemd/sonuvi-podcast-nightly.timer': '[Timer]\nOnCalendar=*-*-* 02:15:00\n',
+    'scripts/build-podcast-storage.sh': '#!/bin/sh\nexit 0\n',
+    'docs/runbooks/sonuvi-server-operations.md': '# fixture podcast operations\n',
     'index.html': '<!doctype html><title>fixture</title>',
     'controller.html': '<!doctype html><title>fixture controller</title>',
   };
@@ -96,8 +116,53 @@ async function buildRelease({ sourceRoot, dependenciesRoot, outputRoot, marker }
   return buildReleaseArtifact({ sourceWorktree: sourceRoot, dependencyRoot: dependenciesRoot, outputRoot });
 }
 
+async function assertPodcastOptionalPayload(release) {
+  const paths = new Set(release.manifest.files.map((entry) => entry.path));
+  for (const relative of [
+    'docs/runbooks/sonuvi-server-operations.md',
+    'scripts/build-podcast-storage.sh',
+    'ops/systemd/var-lib-sonuvi-music-Podcasts.mount.in',
+    'ops/systemd/sonuvi-api.service.d/60-podcast-storage.conf',
+    'ops/systemd/sonuvi-podcast-nightly.service',
+    'ops/systemd/sonuvi-podcast-nightly.timer',
+  ]) assert.equal(paths.has(relative), true, `staged release omits ${relative}`);
+  const payload = await fs.readFile(path.join(release.artifactRoot, 'ops/systemd/var-lib-sonuvi-music-Podcasts.mount.in'), 'utf8');
+  assert.doesNotMatch(payload, /fixture-smb-secret|password=/i, 'release payload must not contain fixture credentials');
+}
+
 async function currentRelease() {
   return path.basename(await fs.realpath(path.join(layoutRoot, 'current')));
+}
+
+async function checkSyntheticReleaseSource() {
+  const workspace = await fs.mkdtemp(path.join(os.tmpdir(), 'sonuvi-systemd-upgrade-source-check-'));
+  try {
+    const sourceRoot = path.join(workspace, 'source');
+    const dependenciesRoot = path.join(workspace, 'dependencies');
+    const outputRoot = path.join(workspace, 'artifact');
+    await makeSource(sourceRoot);
+    await write(dependenciesRoot, 'node_modules/fixture/package.json', JSON.stringify({ name: 'fixture', version: '1.0.0' }));
+    await writeTargetDependencyMetadata({
+      dependencyRoot: dependenciesRoot,
+      packageLockPath: path.join(sourceRoot, 'package-lock.json'),
+      target: { os: 'linux', architecture: 'arm64' },
+      nodeVersion: process.version,
+      npmVersion: '10.8.2',
+      buildEnvironment: { method: 'synthetic-systemd-upgrade-source-check' },
+    });
+    const release = await buildReleaseArtifact({ sourceWorktree: sourceRoot, dependencyRoot: dependenciesRoot, outputRoot });
+    const staged = new Set(release.manifest.files.map((entry) => entry.path));
+    for (const template of [
+      'ops/systemd/sonuvi-api.service.in',
+      'ops/systemd/sonuvi-web.service.in',
+      'ops/systemd/sonuvi-alexa-public.service',
+      'ops/systemd/sonuvi-alexa-public-reconcile.service',
+      'ops/systemd/sonuvi-alexa-public-reconcile.timer',
+    ]) assert.equal(staged.has(template), true, `synthetic release omits ${template}`);
+    console.log('PASS synthetic systemd upgrade source builds a release artifact');
+  } finally {
+    await fs.rm(workspace, { recursive: true, force: true });
+  }
 }
 
 async function makeUnit(unit, service, releaseId) {
@@ -198,6 +263,7 @@ async function setup() {
       marker: `${index}-${marker}`,
     }));
   }
+  for (const release of releases) await assertPodcastOptionalPayload(release);
 
   await fs.mkdir(path.join(layoutRoot, 'releases'), { recursive: true, mode: 0o755 });
   await fs.chown(layoutRoot, 0, 0);
@@ -212,7 +278,10 @@ async function setup() {
   await fs.symlink(`releases/${first.releaseId}`, path.join(layoutRoot, 'current'));
 
   await fs.mkdir(path.join(stateRoot, 'checkpoints'), { recursive: true, mode: 0o755 });
-  for (const [relative, value] of Object.entries(preservedState)) await write(stateRoot, relative, value, 0o640);
+  for (const [relative, value] of Object.entries(preservedState)) {
+    await write(stateRoot, relative, value, relative === 'protected/music-share.credentials' ? 0o600 : 0o640);
+  }
+  for (const [relative, value] of Object.entries(preservedPodcastSystemdFiles)) await write(unitRoot, relative, value, 0o644);
   const initialCheckpoint = {
     contract: 'sonuvi.release-activation.v1', transactionId: crypto.randomUUID(), phase: 'committed',
     candidateReleaseId: first.releaseId, previousReleaseId: null, startedAt: new Date().toISOString(), completedAt: new Date().toISOString(), rollback: null,
@@ -224,6 +293,9 @@ async function setup() {
   await makeUnit('sonuvi-api.service', 'api', first.releaseId);
   await makeUnit('sonuvi-web.service', 'web', first.releaseId);
   await run('/usr/bin/systemctl', ['daemon-reload']);
+  // Existing optional scheduling is intentionally preserved; the upgrade
+  // adapter neither enables nor disables it.
+  await run('/usr/bin/systemctl', ['enable', 'sonuvi-podcast-nightly.timer']);
   await run('/usr/bin/systemctl', ['enable', 'sonuvi-api.service', 'sonuvi-web.service']);
   await run('/usr/bin/systemctl', ['start', 'sonuvi-api.service', 'sonuvi-web.service']);
   await fs.writeFile(healthFailurePath, 'none\n', { mode: 0o600 });
@@ -269,6 +341,16 @@ async function verifyPreservedUnitConfiguration(fixture, expectedReleaseId) {
   }
 }
 
+async function verifyPreservedPodcastSetup() {
+  for (const [relative, expected] of Object.entries(preservedPodcastSystemdFiles)) {
+    const file = path.join(unitRoot, relative);
+    assert.equal(await fs.readFile(file, 'utf8'), expected, relative);
+    assert.equal((await fs.stat(file)).mode & 0o7777, 0o644, relative);
+  }
+  assert.equal((await run('/usr/bin/systemctl', ['is-enabled', 'sonuvi-podcast-nightly.timer'])).stdout.trim(), 'enabled');
+  assert.equal((await fs.stat(path.join(stateRoot, 'protected/music-share.credentials'))).mode & 0o7777, 0o600);
+}
+
 async function main() {
   const fixture = await setup();
   const startupCheckpoint = path.join(stateRoot, 'checkpoints/release-activation-state.json');
@@ -278,6 +360,7 @@ async function main() {
     assert.equal(await currentRelease(), fixture.second.releaseId);
     await assertHealth(fixture.second.releaseId);
     await verifyPreservedState();
+    await verifyPreservedPodcastSetup();
     await verifyPreservedUnitConfiguration(fixture, fixture.second.releaseId);
     const committedBytes = await fs.readFile(startupCheckpoint);
     const committed = JSON.parse(committedBytes.toString('utf8'));
@@ -295,6 +378,7 @@ async function main() {
     assert.equal(await currentRelease(), fixture.second.releaseId);
     await assertHealth(fixture.second.releaseId);
     await verifyPreservedState();
+    await verifyPreservedPodcastSetup();
     await verifyPreservedUnitConfiguration(fixture, fixture.second.releaseId);
     assert.deepEqual(await fs.readFile(startupCheckpoint), committedBytes, 'failed activation restores the original release-specific startup checkpoint');
     console.log('PASS health failure rolls back the pointer, systemd units, services, permissions, and checkpoint');
@@ -316,6 +400,7 @@ async function main() {
     assert.equal(await currentRelease(), fixture.second.releaseId);
     await assertHealth(fixture.second.releaseId);
     await verifyPreservedState();
+    await verifyPreservedPodcastSetup();
     await verifyPreservedUnitConfiguration(fixture, fixture.second.releaseId);
     assert.deepEqual(await fs.readFile(startupCheckpoint), committedBytes, 'interrupted recovery preserves the prior release-specific checkpoint');
     const recoveredState = await readReleaseActivationState({ layoutRoot, stateRoot, ownerUID: 0 });
@@ -329,8 +414,13 @@ async function main() {
     console.log('PASS running process environment matches the verified release and startup checkpoint remains intact');
   } finally {
     await run('/usr/bin/systemctl', ['stop', 'sonuvi-web.service', 'sonuvi-api.service']).catch(() => {});
+    await run('/usr/bin/systemctl', ['disable', 'sonuvi-podcast-nightly.timer']).catch(() => {});
     await fs.rm(fixture.workspace, { recursive: true, force: true });
   }
 }
 
-await main();
+if (process.argv[2] === '--check-synthetic-release-source') {
+  await checkSyntheticReleaseSource();
+} else {
+  await main();
+}

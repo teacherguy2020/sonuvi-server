@@ -25,6 +25,8 @@ export const MOODE_REMOTE_COMMANDS = Object.freeze({
   'audio-status': { access: 'read', capability: 'ssh.read-status' },
   'browse-index': { access: 'read', capability: 'ssh.read-browse' },
   'library-health-read': { access: 'read', capability: 'ssh.read-library' },
+  'library-metadata-read': { access: 'read', capability: 'ssh.read-library-metadata' },
+  'library-metadata-write': { access: 'write', capability: 'ssh.write-library-metadata' },
   diagnostics: { access: 'read', capability: 'ssh.read-diagnostics' },
   'queue-wizard-apply': { access: 'write', capability: 'ssh.queue-write' },
   'playlist-cover-push': { access: 'write', capability: 'ssh.file-transfer' },
