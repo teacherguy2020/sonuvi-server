@@ -100,6 +100,7 @@ function validLibraryQuery(url) {
   return true;
 }
 const isBrowserLibraryRoute = (method, pathname) => browserLibraryRoutes.get(pathname)?.has(String(method || 'GET').toUpperCase()) === true;
+const podcastMaintenanceRoutes = new Set(['/podcasts/nightly-retention', '/podcasts/cleanup-older-than']);
 
 /** Browser cookies grant only the explicitly listed ordinary controller operations. */
 export function createControllerWebGateway({ secret=process.env.SONUVI_CONTROLLER_WEB_SECRET, origin=process.env.SONUVI_CONTROLLER_WEB_ORIGIN, apiPort=Number(process.env.SONUVI_CONTROLLER_API_PORT||3101), allowLoopbackFixture=false, trustLoopbackProxy=process.env.SONUVI_CONTROLLER_TRUST_LOOPBACK_PROXY==='1', sessionFile=process.env.SONUVI_CONTROLLER_SESSION_FILE, now=()=>Date.now() }={}) {
@@ -169,13 +170,14 @@ export function createControllerWebGateway({ secret=process.env.SONUVI_CONTROLLE
     const mobile=req.method==='GET'&&mobileRead(url.pathname);
     const browserKey=isBrowserKeyRoute(req.method,url.pathname,url.search.length>0);
     const library=isBrowserLibraryRoute(req.method,url.pathname);
+    const podcastMaintenance=req.method==='POST'&&!url.search&&podcastMaintenanceRoutes.has(url.pathname);
       const mobilePairingDisplay = !url.search && (
         (url.pathname === '/v1/mobile/pairing/challenges' && req.method === 'POST') ||
         (url.pathname === '/v1/mobile/pairing/challenges/cancel' && req.method === 'POST') ||
         (url.pathname === '/v1/mobile/pairing/requests' && req.method === 'GET') ||
         (/^\/v1\/mobile\/pairing\/requests\/[\w-]{16,160}\/(approve|reject)$/.test(url.pathname) && req.method === 'POST')
       );
-    if(!url.pathname.startsWith('/__controller/')&&!legacy&&!mobile&&!browserKey&&!library&&!mobilePairingDisplay)return false;
+    if(!url.pathname.startsWith('/__controller/')&&!legacy&&!mobile&&!browserKey&&!library&&!podcastMaintenance&&!mobilePairingDisplay)return false;
     prune();
     const local=isLoopbackAddress(req.socket.remoteAddress);
     const fixture=allowLoopbackFixture&&local&&/^(127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/.test(req.headers.host||'');
@@ -334,16 +336,16 @@ export function createControllerWebGateway({ secret=process.env.SONUVI_CONTROLLE
         }
         else {session=await ensureAccess(id,session,{force:true});if(!session){send(res,401,{ok:false,error:'Controller authorization was revoked; pair again.'},{'set-cookie':setCookie('sonuvi_controller','',secure,0)});return true;}send(res,200,{ok:true,expiresAt:session.accessExpiresAt},{'set-cookie':controllerCookie(id,secure)});}return true;
       }
-      if(legacy||mobile||browserKey||library){
+      if(legacy||mobile||browserKey||library||podcastMaintenance){
         if(session)session=await ensureAccess(id,session);
         if(!session){send(res,401,{ok:false,error:'Controller pairing required.'});return true;}
-        if(library) {
-          if(!validLibraryQuery(url)){send(res,400,{ok:false,error:'Library Health query rejected.'});return true;}
+        if(library||podcastMaintenance) {
+          if(library&&!validLibraryQuery(url)){send(res,400,{ok:false,error:'Library Health query rejected.'});return true;}
           // The durable administrator verifier, rather than the session's
           // cached UI role, decides whether this browser still has operator
           // authority. A Track Key alone deliberately cannot satisfy this.
           const authority=await api('GET','/v1/admin/devices',{headers:{authorization:`Bearer ${session.accessToken}`}});
-          if(!authority.ok){send(res,authority.status===401?401:403,{ok:false,error:'Administrator authorization is required for Library Health.'});return true;}
+          if(!authority.ok){send(res,authority.status===401?401:403,{ok:false,error:'Administrator authorization is required.'});return true;}
         }
         if(mobile && url.pathname.startsWith('/v1/mobile/playlists')) {
           const allowed = url.pathname === '/v1/mobile/playlists' ? ['limit','cursor'] : [];
@@ -362,7 +364,7 @@ export function createControllerWebGateway({ secret=process.env.SONUVI_CONTROLLE
         }
         const headers={authorization:`Bearer ${session.accessToken}`, ...(legacy?{'x-sonuvi-controller-dispatch':'mobile-session'}:{})};
         if(req.headers.range)headers.range=req.headers.range;
-        if((browserKey||library)&&typeof req.headers['x-track-key']==='string')headers['x-track-key']=req.headers['x-track-key'];
+        if((browserKey||library||podcastMaintenance)&&typeof req.headers['x-track-key']==='string')headers['x-track-key']=req.headers['x-track-key'];
         let up=await api(req.method,url.pathname+url.search,{headers,body});
         // An access bearer can expire between the preflight and the upstream
         // request. Renew once; never turn an upstream outage into a logout.

@@ -131,6 +131,14 @@ leaves Podcasts on the read-only parent and the API can still run.
 To roll back, remove the generated API drop-in and reload and restart the
 Sonuvi pair, then stop and remove the child mount unit and reload again.
 
+Install `ops/systemd/sonuvi-podcast-nightly.service` and its matching timer
+on Servers that use Podcasts. Enable the timer to run at 02:15 Server time
+and use the unit journal for run results. An administrator can save retention
+in Podcasts and review the manual cleanup preview before confirming deletion.
+The scheduler uses the Server's existing protected authentication and honors
+the saved retention choice. Check for a legacy cron entry before enabling
+the timer to avoid scheduling the same job twice.
+
 Config Save now submits only changed editable settings, rejects protected fields,
 and lets an authenticated administrator read back four ordinary media paths.
 Credentials and environment-managed settings remain protected. A no-op does not

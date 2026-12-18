@@ -6807,6 +6807,7 @@ registerPodcastEpisodeRoutes(app, {
 
 registerPodcastDownloadRoutes(app, {
   capabilities: RUNTIME_CAPABILITIES,
+  requireTrackKey,
   normUrl,
   readSubs,
   makePodcastId,

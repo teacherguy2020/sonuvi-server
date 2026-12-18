@@ -1,0 +1,19 @@
+[Unit]
+Description=Sonuvi nightly podcast downloads and retention
+After=sonuvi-api.service
+
+[Service]
+Type=oneshot
+User=sonuvi
+Group=sonuvi
+WorkingDirectory=/opt/sonuvi/current
+Environment=SONUVI_STATE_ROOT=/var/lib/sonuvi
+EnvironmentFile=-/var/lib/sonuvi/protected/now-playing.env
+EnvironmentFile=-/var/lib/sonuvi/protected/runtime-paths.env
+ExecStart=/usr/bin/node /opt/sonuvi/current/src/lib/run-podcast-nightly.mjs
+TimeoutStartSec=56min
+ProtectSystem=strict
+ProtectHome=true
+NoNewPrivileges=true
+PrivateTmp=true
+UMask=0077

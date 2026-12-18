@@ -11,7 +11,7 @@ const reads = new Map(Object.entries({
   '/config/queue-wizard/options': [], '/config/queue-wizard/playlists': [],
   '/config/queue-wizard/radio-presets': [], '/config/queue-wizard/radio-favorites': [], '/config/queue-wizard/radio-options': [],
   '/recent/albums': ['limit'], '/recent/playlists': ['limit'], '/recent/podcasts': ['limit'],
-  '/recent/radio-favorites': ['limit'], '/podcasts': [],
+  '/recent/radio-favorites': ['limit'], '/podcasts': [], '/podcasts/nightly-status': [],
   '/art/current.jpg': ['v','_','t'], '/art/current_bg_640_blur.jpg': ['v','_','t'],
   '/art/track_640.jpg': ['file','v','_','t'], '/art/radio-logo.jpg': ['name','file','v','_','t'],
 }));

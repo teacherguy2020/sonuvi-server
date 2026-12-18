@@ -27,21 +27,12 @@
     return `http://${host}:3101`;
   })();
   let runtimeTrackKey = '';
-  let nightlyAutomationReady = false;
-  let nightlyStatusState = {};
 
   function currentKey(){
     return String(runtimeTrackKey || '').trim();
   }
 
-  function nightlyCronCommand(){
-    const k = currentKey() || 'YOUR_TRACK_KEY';
-    return `15 2 * * * /usr/bin/curl -fsS -m 3300 -X POST http://127.0.0.1:3101/podcasts/nightly-run -H "content-type: application/json" -H "x-track-key: ${k}" --data "{}" >> /opt/now-playing/var/podcasts/nightly-cron.log 2>&1`;
-  }
-
-  function syncRetentionUiGate(){
-    const ready = !!nightlyAutomationReady;
-    const disabled = !ready;
+  function setRetentionDisabled(disabled){
     if (retentionEnabledEl) retentionEnabledEl.disabled = disabled;
     if (retentionDaysEl) retentionDaysEl.disabled = disabled;
     if (saveRetentionBtn) saveRetentionBtn.disabled = disabled;
@@ -836,11 +827,7 @@ async function loadEpisodes() {
         try {
           setStatus('Saving auto-download preference…');
           await apiPost('/podcasts/subscription/settings', { rss, autoDownload });
-          if (autoDownload && !nightlyAutomationReady) {
-            setStatus(`Auto-download enabled, but nightly cron has not run yet. Install cron on API host: ${nightlyCronCommand()}`, 'err');
-          } else {
-            setStatus(autoDownload ? 'Auto-download enabled.' : 'Auto-download disabled.', 'ok');
-          }
+          setStatus(autoDownload ? 'Auto-download enabled.' : 'Auto-download disabled.', 'ok');
         } catch (err) {
           chk.checked = !autoDownload;
           setStatus(`Error: ${err.message || String(err)}`, 'err');
@@ -856,21 +843,17 @@ async function loadEpisodes() {
     try {
       const j = await apiGet('/podcasts/nightly-status');
       const st = j.state || {};
-      nightlyStatusState = st;
       if (retentionEnabledEl) retentionEnabledEl.checked = !!st.retentionEnabled;
       if (retentionDaysEl && Number(st.retentionDays || 0) > 0) retentionDaysEl.value = String(Number(st.retentionDays));
-      const when = st.lastRunAt ? new Date(st.lastRunAt).toLocaleString() : 'never';
-      nightlyAutomationReady = !!st.lastRunAt;
-      if (nightlyAutomationReady) {
-        nightlyStatusEl.textContent = `Nightly cron: last run ${when}${st.lastRunType ? ` • ${st.lastRunType}` : ''}${Number.isFinite(Number(st.lastRunDeleted)) ? ` • deleted ${Number(st.lastRunDeleted)}` : ''}`;
+      if (st.lastRunAt && st.lastRunType === 'nightly-auto-download') {
+        nightlyStatusEl.textContent = `Nightly automation last ran ${new Date(st.lastRunAt).toLocaleString()} • deleted ${Number(st.lastRunDeleted || 0)}`;
       } else {
-        nightlyStatusEl.textContent = `Nightly cron: no run recorded yet. Auto-download needs cron on API host. Install:\n${nightlyCronCommand()}`;
+        nightlyStatusEl.textContent = 'No nightly automation run recorded yet.';
       }
-      syncRetentionUiGate();
+      setRetentionDisabled(false);
     } catch (e) {
-      nightlyAutomationReady = false;
-      syncRetentionUiGate();
-      nightlyStatusEl.textContent = `Nightly cron status unavailable: ${e.message || e}. Install cron:\n${nightlyCronCommand()}`;
+      setRetentionDisabled(true);
+      nightlyStatusEl.textContent = `Nightly automation status unavailable (${e.message || e}).`;
     }
   }
 
@@ -893,6 +876,7 @@ async function loadEpisodes() {
       }
       setStatus(`Scanning podcast files for episodes older than ${days} days…`);
       const preview = await apiPost('/podcasts/cleanup-older-than', { days, dryRun: true });
+      if (preview.failed) throw new Error(`Cleanup preview could not read ${preview.failed} directories or files.`);
       const scanned = Number(preview.scanned || 0);
       const wouldDelete = Number(preview.wouldDelete || 0);
       if (wouldDelete <= 0) {
@@ -907,9 +891,10 @@ async function loadEpisodes() {
       }
 
       if (runCleanupBtn) runCleanupBtn.textContent = '⏳ Cleaning…';
-      const j = await apiPost('/podcasts/cleanup-older-than', { days });
+      const j = await apiPost('/podcasts/cleanup-older-than', { days, dryRun: false });
       await loadNightlyStatus();
-      setStatus(`Cleanup done: deleted ${Number(j.deleted || 0)} file(s) (scanned ${Number(j.scanned || 0)}).`, 'ok');
+      const failed = Number(j.failed || 0);
+      setStatus(`Cleanup deleted ${Number(j.deleted || 0)} of ${Number(j.scanned || 0)} scanned files.${failed ? ` ${failed} cleanup errors.` : ''}`, failed ? 'err' : 'ok');
     } finally {
       setBusy(false);
       if (runCleanupBtn) {
