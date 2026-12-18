@@ -74,6 +74,9 @@ async function makeSource(root) {
     'config/now-playing.config.example.json': '{}\n',
     'ops/systemd/sonuvi-api.service.in': '[Service]\nExecStart=/usr/bin/node api.mjs\n',
     'ops/systemd/sonuvi-web.service.in': '[Service]\nExecStart=/usr/bin/node web.mjs\n',
+    'ops/systemd/sonuvi-alexa-public.service': '[Service]\nType=oneshot\nExecStart=/usr/bin/true\n',
+    'ops/systemd/sonuvi-alexa-public-reconcile.service': '[Service]\nType=oneshot\nExecStart=/usr/bin/true\n',
+    'ops/systemd/sonuvi-alexa-public-reconcile.timer': '[Timer]\nOnCalendar=hourly\n',
     'ops/systemd/var-lib-sonuvi-music-Podcasts.mount.in': '[Mount]\nWhat=@MUSIC_SHARE@/Podcasts\nWhere=/var/lib/sonuvi/music/Podcasts\n',
     'ops/systemd/sonuvi-api.service.d/60-podcast-storage.conf': '[Service]\nReadWritePaths=-/var/lib/sonuvi/music/Podcasts\n',
     'ops/systemd/sonuvi-podcast-nightly.service': '[Service]\nType=oneshot\nExecStart=/usr/bin/true\n',
@@ -129,6 +132,37 @@ async function assertPodcastOptionalPayload(release) {
 
 async function currentRelease() {
   return path.basename(await fs.realpath(path.join(layoutRoot, 'current')));
+}
+
+async function checkSyntheticReleaseSource() {
+  const workspace = await fs.mkdtemp(path.join(os.tmpdir(), 'sonuvi-systemd-upgrade-source-check-'));
+  try {
+    const sourceRoot = path.join(workspace, 'source');
+    const dependenciesRoot = path.join(workspace, 'dependencies');
+    const outputRoot = path.join(workspace, 'artifact');
+    await makeSource(sourceRoot);
+    await write(dependenciesRoot, 'node_modules/fixture/package.json', JSON.stringify({ name: 'fixture', version: '1.0.0' }));
+    await writeTargetDependencyMetadata({
+      dependencyRoot: dependenciesRoot,
+      packageLockPath: path.join(sourceRoot, 'package-lock.json'),
+      target: { os: 'linux', architecture: 'arm64' },
+      nodeVersion: process.version,
+      npmVersion: '10.8.2',
+      buildEnvironment: { method: 'synthetic-systemd-upgrade-source-check' },
+    });
+    const release = await buildReleaseArtifact({ sourceWorktree: sourceRoot, dependencyRoot: dependenciesRoot, outputRoot });
+    const staged = new Set(release.manifest.files.map((entry) => entry.path));
+    for (const template of [
+      'ops/systemd/sonuvi-api.service.in',
+      'ops/systemd/sonuvi-web.service.in',
+      'ops/systemd/sonuvi-alexa-public.service',
+      'ops/systemd/sonuvi-alexa-public-reconcile.service',
+      'ops/systemd/sonuvi-alexa-public-reconcile.timer',
+    ]) assert.equal(staged.has(template), true, `synthetic release omits ${template}`);
+    console.log('PASS synthetic systemd upgrade source builds a release artifact');
+  } finally {
+    await fs.rm(workspace, { recursive: true, force: true });
+  }
 }
 
 async function makeUnit(unit, service, releaseId) {
@@ -385,4 +419,8 @@ async function main() {
   }
 }
 
-await main();
+if (process.argv[2] === '--check-synthetic-release-source') {
+  await checkSyntheticReleaseSource();
+} else {
+  await main();
+}
