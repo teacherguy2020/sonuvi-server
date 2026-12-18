@@ -77,8 +77,6 @@
     { name: '/config/runtime/check-env', method: 'POST', path: '/config/runtime/check-env', body: { mpdHost: "", mpdPort: 6600, sshHost: "", sshUser: "moode", paths: {} } },
     { name: '/config/runtime/ensure-podcast-root', method: 'POST', path: '/config/runtime/ensure-podcast-root', body: {} },
     { name: '/config/runtime/resolve-host', method: 'POST', path: '/config/runtime/resolve-host', body: {} },
-    { name: '/config/services/mpdscribble/status', method: 'GET', path: '/config/services/mpdscribble/status' },
-    { name: '/config/services/mpdscribble/action', method: 'POST', path: '/config/services/mpdscribble/action', body: { action: 'restart' } },
     { name: '/config/lastfm/top-tracks', method: 'GET', path: '/config/lastfm/top-tracks' },
     { name: '/config/lastfm/recent-tracks', method: 'GET', path: '/config/lastfm/recent-tracks' },
     { name: '/config/lastfm/top-artists', method: 'GET', path: '/config/lastfm/top-artists' },

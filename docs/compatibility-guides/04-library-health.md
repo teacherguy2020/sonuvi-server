@@ -14,6 +14,11 @@ Use this page to audit, fix, and queue library content without re-selecting albu
 
 Album context is shared across these modules so you don’t have to find the same album repeatedly.
 
+## Browser access
+- Through the HTTPS Sonuvi web origin, Library Health requires an active paired browser session with current **administrator** authority and the operator Track Key already stored locally by Config.
+- The page never receives a Track Key from runtime configuration. A controller-only session or a key without browser pairing is rejected with the appropriate sign-in/pairing guidance.
+- Its cache-only startup read stays cache-only; it does not begin a library scan.
+
 ## Scan behavior
 - Page load is **manual-first**: controls render without forcing a fresh heavy scan.
 - The UI requests cache-only snapshot data on open; if cache exists, it is shown.

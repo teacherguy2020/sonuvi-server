@@ -33,14 +33,26 @@ This is a preview, not an App Store availability claim or a generic shell/Docker
 installer. Preview fixtures, successful download checks and simulator tests are
 not end-to-end clean-machine acceptance.
 
-The current signed package is identified by the release publication and verifier
-pins. Do not choose an older package merely because an old runbook says “current.”
-[Public releases](https://github.com/teacherguy2020/sonuvi-server/releases) identify published artifacts. The checked-in
-[`verify-public-installer.mjs`](../../scripts/verify-public-installer.mjs) and Sonuvi iOS build 517 both pin the December 1 first-install package. A runtime
-update does not automatically update the public first-install package.
-Signed `expiresAt: null` means no installation deadline; hashes, signature,
-independent signer pin, lengths, SSH trust and ownership checks remain mandatory.
-Pairing/session expiration is separate.
+The current package identities are fixed in release publication and verifier
+pins. Do not choose an older package merely because an old runbook says
+“current.” The December 8 v1 first-install tag
+[`server-installer-2026.12.08-no-deadline-89ac715c`](https://github.com/teacherguy2020/sonuvi-server/releases/tag/server-installer-2026.12.08-no-deadline-89ac715c)
+and paired v2 existing-install tag `server-upgrade-2026.12.08-no-deadline-89ac715c` are public for reviewed
+source `d99a437e3c5cc131e9934a4ac49846ba832abbdb` and release `sonuvi-89ac715cd730145ffe668741ee2063cfcea0e1285beb022d4ec428aeb4c6d8cf`. All sixteen assets passed anonymous
+exact-byte/signature/signer/hash/length verification. External Ubuntu CI is
+pending at this revision; native rollout remains separate.
+[`verify-public-installer.mjs`](../../scripts/verify-public-installer.mjs) and
+[`verify-public-upgrade.mjs`](../../scripts/verify-public-upgrade.mjs) carry the
+separate exact pins; only run/report anonymous download proof for a package
+once its publication receipt exists. A runtime update does not automatically
+update either native-client pin. Signed `expiresAt: null` means no installation
+deadline; hashes, signature, independent signer pin, lengths, SSH trust and
+ownership checks remain mandatory. Pairing/session expiration is separate. The
+historical LAN listener remains retired; do not restart it. Neither package
+depends on a personal Mac or OpenClaw conversation. The moOde metadata
+companion requires separate verified enrollment with a dedicated identity and
+host-key pin; no private key is packaged. Native pins, installed clients, and
+clean-host/upgrade E2E remain separate native-owner acceptance work.
 
 ## Runtime, update, rollback and recovery
 

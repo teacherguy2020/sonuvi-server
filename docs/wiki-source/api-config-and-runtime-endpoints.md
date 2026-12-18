@@ -153,19 +153,12 @@ These routes support:
 ### Why it matters
 This is one of the clearest examples of the config/runtime API family acting as an operational maintenance subsystem.
 
-## 6. Service-control family
+## 6. Service-control boundary
 
-Current documented example includes mpdscribble routes:
-- `GET /config/services/mpdscribble/status`
-- `POST /config/services/mpdscribble/action`
-
-### Observed purpose
-These routes support:
-- status refresh
-- explicit start/stop actions
-
-### Why it matters
-This family shows that the config/runtime API does not only save settings. It also controls live services.
+There is no scrobbler-service control family. MPD Last.fm handling is owned by
+Sonuvi's configured submission mode, not by a daemon-control endpoint. Existing
+runtime-admin routes remain limited to supported application and display
+operations.
 
 ## 7. moOde browser-target / display-control family
 
@@ -230,7 +223,7 @@ This page should stay linked with:
 
 Future deeper API work should clarify:
 - full request/response shapes for each route
-- whether additional `/config/services/*` families exist beyond mpdscribble
+- whether future `/config/services/*` families are needed for supported application services
 - whether there are write-side `/config/moode/*` helpers beyond the currently documented status route
 - whether some config save flows hit additional route families not yet captured in current UI-driven documentation
 

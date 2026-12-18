@@ -41,6 +41,13 @@ jobs:
           npx playwright install-deps chromium webkit
           runuser -u node -g root -- npx playwright install chromium webkit
 
+      - name: Assign checkout ownership to the unprivileged test user
+        # Checkout/setup run as root; release integration tests invoke Git as
+        # node. Match ownership instead of bypassing Git's safe-directory guard.
+        run: |
+          chown -R node:root "$GITHUB_WORKSPACE"
+          runuser -u node -g root -- git -C "$GITHUB_WORKSPACE" rev-parse --show-toplevel
+
       - name: Run Node application tests
         run: runuser -u node -g root -- npm test
 

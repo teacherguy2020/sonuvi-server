@@ -74,7 +74,7 @@ Typical examples:
 - browser URL changes
 - display mode changes
 - PeppyMeter / PeppyALSA actions
-- mpdscribble/service control
+- supported application/service controls
 - SSH-backed host-side operations driven through runtime-admin routes
 
 Typical implication:

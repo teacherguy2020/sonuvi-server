@@ -165,8 +165,10 @@ a replaceable helper. Send the same pinned capsule with:
 It validates the machine, current Server release, full kit, and clean history;
 returns `inspected`, `activeBootstrapKitSHA256`, `activeBootstrapReleaseId`, and
 the exact target/operation/expected Server binding. It creates no transaction.
-This replacement path requires an existing verified historical v2 root kit;
-it is not a v1 first-install or a missing-kit repair fallback.
+This replacement path requires an existing verified historical v2 root kit.
+It is not a v1 first-install or missing-kit repair fallback; the separately
+reviewed v1-only transition is documented in
+[the first-v2 bootstrap admission contract](sonuvi-first-v2-bootstrap-admission.md).
 
 Recovery command arguments are:
 
@@ -198,8 +200,8 @@ and operation, target, release and kit bindings. It never includes paths,
 exception text, archive contents, credentials, or key material.
 
 The implementation's fixed capsule SHA-256 is
-`8d4509a7a79fca65ba255e0a13eb59bcf888a8aee963d507adf8bb7d864dd15c`
-(88,892 bytes, identity `sonuvi.gate-c-bootstrap-kit-replacement.v1`).
+`53b3411ec29e300dc30c0a2e207705c594e6721052a29f7d1eeef5478265455d`
+(89,776 bytes, identity `sonuvi.gate-c-bootstrap-kit-replacement.v1`).
 This is source identity only: it is not a signed or published artifact.
 
 ## Required iOS integration

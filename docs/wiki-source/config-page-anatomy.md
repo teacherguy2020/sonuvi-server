@@ -54,9 +54,8 @@ The current page anatomy is best understood as these main regions:
 2. runtime/network bootstrap card
 3. podcasts and library-path card
 4. radio artwork and display/render feature card(s)
-5. mpdscribble service-control card
-6. Last.fm / Vibe card
-7. Alexa setup card
+5. Last.fm / Vibe card
+6. Alexa setup card
 8. ratings maintenance card
 9. track notifications / Pushover card
 10. animated art and album personnel card(s)
@@ -174,28 +173,7 @@ These are easy to mistake for pure UI settings, but some of them overlap directl
 - `display-interface.md`
 - `display-issue-triage-runbook.md`
 
-## 5. mpdscribble service-control card
-
-### What it is
-This is the mpdscribble service-control region.
-
-Key anchors include:
-- `#mpdscribbleEnabled`
-- `#mpdscribbleRefreshBtn`
-- `#mpdscribbleStartBtn`
-- `#mpdscribbleStopBtn`
-
-### What it does
-This card provides service-adjacent visibility and action controls for mpdscribble.
-
-### Why it matters
-This is one of the clearest examples of Config being an operational console, not just a config form.
-
-### Companion pages
-- `config-lastfm-and-scrobbling.md`
-- `deployment-and-ops.md`
-
-## 6. Last.fm / Vibe card
+## 5. Last.fm / Vibe card
 
 ### What it is
 This is the Last.fm/Vibe feature block.
@@ -217,7 +195,7 @@ This card overlaps with Queue Wizard and curation behavior, not just standalone 
 - `config-lastfm-and-scrobbling.md`
 - `queue-wizard-internals.md`
 
-## 7. Alexa setup card
+## 6. Alexa setup card
 
 ### What it is
 This is the Alexa setup/provisioning card.
@@ -242,7 +220,7 @@ It is easy to confuse this card with the separate Alexa corrections/review surfa
 - `config-alexa-setup.md`
 - `alexa-interface.md`
 
-## 8. Ratings maintenance card
+## 7. Ratings maintenance card
 
 ### What it is
 This is the ratings DB management region.
@@ -263,7 +241,7 @@ This is a distinctly operational/maintenance card, not just a feature toggle.
 - `config-ratings.md`
 - `backend-change-verification-runbook.md`
 
-## 9. Track notifications / Pushover card
+## 8. Track notifications / Pushover card
 
 ### What it is
 This is the notifications block.
@@ -283,7 +261,7 @@ This card overlaps with event freshness and Alexa-related state assumptions rath
 ### Companion pages
 - `config-notifications.md`
 
-## 10. Animated art and album personnel card(s)
+## 9. Animated art and album personnel card(s)
 
 ### What they are
 These are smaller but still important presentation-facing cards.

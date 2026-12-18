@@ -1,22 +1,31 @@
 # Public installer distribution
 
-The signed first-install Server package is published as a GitHub prerelease,
-with a fixed public URL used by Sonuvi iOS development build 517. Older
-installed clients retain their original package pins until updated.
-The existing-server upgrade v2 package is separate and remains LAN-bound.
+## December 8 packages — published and anonymously verified
 
-The current immutable first-install package is
-`server-installer-2026.12.01-no-deadline-db47bc6a`, release ID
-`sonuvi-db47bc6a3b0a7ae53527628916e9ab5cfe6eae1b19cc3741f33c425ca260e7ee`,
-from Server runtime source `04128096907cd562d38eff2d99cda43412bed42c`. Both
-its v1 envelope and the separate v2 upgrade envelope explicitly sign
-`expiresAt: null`: no installation deadline or monthly renewal.
+Reviewed Server source `d99a437e3c5cc131e9934a4ac49846ba832abbdb` has published immutable package identities for
+fresh installs and ordinary existing-server upgrades:
 
-Build 517 verified both acquisition paths and was installed on an iPhone and
-iPad. Clean-host installation, reboot and an actual existing-Server upgrade
-still await acceptance. The verifier refresh uses the published runtime package.
+- v1 first install: `server-installer-2026.12.08-no-deadline-89ac715c`;
+- v2 existing-server upgrade: `server-upgrade-2026.12.08-no-deadline-89ac715c`.
 
-Canonical instructions, package pins, and validation boundaries:
+Both use signed runtime release `sonuvi-89ac715cd730145ffe668741ee2063cfcea0e1285beb022d4ec428aeb4c6d8cf`, the same ARM64 archive and signer,
+distinct signed envelopes/bootstrap kits, and `expiresAt: null`. Both releases are public. All sixteen assets passed anonymous exact-byte,
+signature, signer, hash and length verification. External Ubuntu CI is pending
+at this documentation revision; native rollout remains separate.
+
+The verifier workflow checks each public flavor off-LAN without credentials or
+an installation target only after that flavor is published. Native-client pins,
+installed-client confirmation, and first-install/upgrade E2E acceptance remain
+separate native-owner work. The historical LAN listener remains retired; do not
+restart it for these packages.
+
+The one-time v1-to-v2 admission stays pinned to its historical December 1 v1
+and December 5 v2 candidate. It is not a December 8 repin; ordinary v2
+replacement reaches the refreshed December 8 kit after admission.
+
+The packaged moOde metadata companion is an installation template only. A new
+player requires separate verified dedicated-identity enrollment and host-key
+pinning; no private key is included in either package.
+
+Canonical package pins and operational boundaries:
 [Public iOS-guided installation](../runbooks/public-ios-installer.md).
-
-Updated: 2026-12-01

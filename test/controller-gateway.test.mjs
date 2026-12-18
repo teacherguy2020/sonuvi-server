@@ -250,3 +250,48 @@ test('display switch bridge requires cookie and CSRF and forwards only the authe
  assert.deepEqual(calls.map(x=>x.path),['/v1/admin/configuration/master/display']);
  assert.ok(calls.every(x=>x.authorization==='Bearer owner-fixture'));
 });
+
+test('Library Health HTTPS bridge requires current administrator authority, a paired cookie, CSRF for writes, and its existing Track Key', async t => {
+ const temp=await fs.mkdtemp(path.join(os.tmpdir(),'sonuvi-library-gateway-'));t.after(()=>fs.rm(temp,{recursive:true,force:true}));
+ const adminId='a'.repeat(43),controllerId='c'.repeat(43),csrf='z'.repeat(43),trackKey='library-track-key';
+ const sessionFile=path.join(temp,'sessions.json');
+ await fs.writeFile(sessionFile,JSON.stringify({version:2,origin:'',sessions:[
+   [adminId,{csrf,accessToken:'administrator-access',refreshToken:'administrator-refresh',accessExpiresAt:Date.now()+3600000,role:'administrator'}],
+   [controllerId,{csrf,accessToken:'controller-access',refreshToken:'controller-refresh',accessExpiresAt:Date.now()+3600000,role:'controller'}],
+ ]}),{mode:0o600});
+ const calls=[];
+ const api=http.createServer((req,res)=>{let raw='';req.on('data',chunk=>raw+=chunk);req.on('end',()=>{
+   calls.push({method:req.method,path:req.url,authorization:req.headers.authorization||'',trackKey:req.headers['x-track-key']||'',raw});
+   if(req.url==='/v1/admin/devices'&&req.method==='GET') {
+     const ok=req.headers.authorization==='Bearer administrator-access';
+     res.writeHead(ok?200:403,{'content-type':'application/json'});res.end(JSON.stringify(ok?{ok:true,devices:[]}:{ok:false,error:'administrator_required'}));return;
+   }
+   if(req.url==='/config/library-health?sampleLimit=10&cacheOnly=1'&&req.method==='GET') {
+     const ok=req.headers.authorization==='Bearer administrator-access'&&req.headers['x-track-key']===trackKey;
+     res.writeHead(ok?200:403,{'content-type':'application/json'});res.end(JSON.stringify(ok?{ok:true,cacheOnly:true,summary:{totalTracks:0}}:{ok:false,error:'track_key_required'}));return;
+   }
+   if(req.url==='/config/library-health/refresh'&&req.method==='POST') {
+     const ok=req.headers.authorization==='Bearer administrator-access'&&req.headers['x-track-key']===trackKey&&raw==='{"sampleLimit":100}';
+     res.writeHead(ok?200:403,{'content-type':'application/json'});res.end(JSON.stringify(ok?{ok:true,started:true}:{ok:false,error:'track_key_required'}));return;
+   }
+   res.writeHead(404,{'content-type':'application/json'});res.end(JSON.stringify({ok:false,error:'not_found'}));
+ });});
+ const apiPort=await listen(api);t.after(()=>close(api));
+ const gateway=createControllerWebGateway({apiPort,allowLoopbackFixture:true,sessionFile});
+ const web=http.createServer(async(req,res)=>{if(!await gateway(req,res)){res.writeHead(404);res.end();}});const webPort=await listen(web);t.after(()=>close(web));
+ const origin=`http://127.0.0.1:${webPort}`;
+ const request=(path,options={})=>fetch(origin+path,{...options,headers:{...(options.headers||{})}});
+ const unauth=await request('/config/library-health?sampleLimit=10&cacheOnly=1',{headers:{'x-track-key':trackKey}});assert.equal(unauth.status,401);assert.match((await unauth.json()).error,/pairing required/i);
+ const wrongRole=await request('/config/library-health?sampleLimit=10&cacheOnly=1',{headers:{cookie:`sonuvi_controller=${controllerId}`,'x-track-key':trackKey}});assert.equal(wrongRole.status,403);assert.match((await wrongRole.json()).error,/administrator authorization/i);
+ const read=await request('/config/library-health?sampleLimit=10&cacheOnly=1',{headers:{cookie:`sonuvi_controller=${adminId}`,'x-track-key':trackKey}});assert.equal(read.status,200);const readBody=await read.json();assert.deepEqual(readBody,{ok:true,cacheOnly:true,summary:{totalTracks:0}});
+ const noKey=await request('/config/library-health?sampleLimit=10&cacheOnly=1',{headers:{cookie:`sonuvi_controller=${adminId}`}});assert.equal(noKey.status,403);
+ const noCsrf=await request('/config/library-health/refresh',{method:'POST',headers:{cookie:`sonuvi_controller=${adminId}`,origin,'content-type':'application/json','x-track-key':trackKey},body:'{"sampleLimit":100}'});assert.equal(noCsrf.status,403);
+ const write=await request('/config/library-health/refresh',{method:'POST',headers:{cookie:`sonuvi_controller=${adminId}`,origin,'content-type':'application/json','x-csrf-token':csrf,'x-track-key':trackKey},body:'{"sampleLimit":100}'});assert.equal(write.status,200);assert.deepEqual(await write.json(),{ok:true,started:true});
+ const invalidBody=await request('/config/library-health/refresh',{method:'POST',headers:{cookie:`sonuvi_controller=${adminId}`,origin,'content-type':'application/json','x-csrf-token':csrf,'x-track-key':trackKey},body:'[]'});assert.equal(invalidBody.status,400);
+ assert.equal((await request('/config/library-health/refresh',{headers:{cookie:`sonuvi_controller=${adminId}`}})).status,404);
+ assert.equal((await request('/config/library-health/animated-art/build',{method:'POST',headers:{cookie:`sonuvi_controller=${adminId}`,origin,'content-type':'application/json','x-csrf-token':csrf,'x-track-key':trackKey},body:'{}'})).status,404);
+ assert.equal((await request('/config/library-health?sampleLimit=10&cacheOnly=1&extra=1',{headers:{cookie:`sonuvi_controller=${adminId}`,'x-track-key':trackKey}})).status,400);
+ assert.ok(calls.some(call=>call.path==='/config/library-health?sampleLimit=10&cacheOnly=1'&&call.authorization==='Bearer administrator-access'&&call.trackKey===trackKey));
+ assert.ok(calls.filter(call=>call.path==='/v1/admin/devices').every(call=>call.trackKey===''));
+ assert.doesNotMatch(JSON.stringify(readBody),/administrator-access|library-track-key/);
+});
