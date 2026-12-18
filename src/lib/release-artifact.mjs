@@ -67,6 +67,8 @@ const RELEASE_CONFIG_FILES = new Set([
 
 const RELEASE_COMPANION_FILES = new Set([
   'docs/runbooks/fresh-installer-baseline.md',
+  'ops/systemd/sonuvi-podcast-nightly.service',
+  'ops/systemd/sonuvi-podcast-nightly.timer',
   'ops/moode-overrides/sonuvi-display/ROLLOUT.md',
   'ops/moode-overrides/sonuvi-display/dispatcher.py',
   'ops/moode-overrides/sonuvi-display/apply.py',
@@ -76,8 +78,6 @@ const RELEASE_COMPANION_FILES = new Set([
 const RELEASE_SYSTEMD_TEMPLATES = new Set([
   'ops/systemd/sonuvi-api.service.in',
   'ops/systemd/sonuvi-web.service.in',
-  'ops/systemd/sonuvi-podcast-nightly.service',
-  'ops/systemd/sonuvi-podcast-nightly.timer',
   'ops/systemd/sonuvi-alexa-public.service',
   'ops/systemd/sonuvi-alexa-public-reconcile.service',
   'ops/systemd/sonuvi-alexa-public-reconcile.timer',
