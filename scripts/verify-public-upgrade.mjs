@@ -8,29 +8,31 @@ import { verifySignedGateCReleaseMetadata } from '../src/lib/sonuvi-gate-c-relea
 import { loadGateCLabDistribution } from '../src/lib/sonuvi-gate-c-lab-distribution.mjs';
 import { assertBootstrapFlavor, assertExactPublicAsset, downloadPublicReleaseAsset, readBootstrapKitManifest } from './public-release-verifier.mjs';
 
-const sourceCommit = '1e54338fa647f9b3e9e17ee1dc73a68de89ff169';
-const releaseId = 'sonuvi-62ea3b11df2b4987ac80b2c8723d5c8cbd2d7d406b997fd69eba8dde574871d4';
-const tag = 'server-upgrade-2026.12.18-no-deadline-62ea3b11';
+const sourceCommit = 'bb366f1acc233f62da5ea7f37f7ec5ddc29ce983';
+const releaseId = 'sonuvi-b30644b22a396a7d09310bdfa273bb1b678d3f09b79873e4c775d60354d1ca6b';
+const tag = 'server-upgrade-2026.12.18-no-deadline-b30644b2';
 const base = new URL(`https://github.com/teacherguy2020/sonuvi-server/releases/download/${tag}/`);
 const expected = {
-  archive: 'c456bbef7792f75cc39358569b7dd3c2f8aac006b292c727f3447aec9352c979',
-  archiveBytes: 54205952,
-  bootstrap: '3850bdcb436f1160b586b2872167b43bb929e0852366fc581bcce1288bbecfa1',
+  archive: '59eeabe35d804a81df3749e183f4d9b04bb3e997620f0aea762efcf024dde12b',
+  archiveBytes: 54206464,
+  bootstrap: 'b262de2fc7e40a1b7d15297fee43855e55c80060998b249496f89b722e5e61c7',
   bootstrapBytes: 293888,
-  envelope: '8d8a6f4b595dc1bf2db4f2f02c60c4d2b668500f4d6cd047aa35bd4959280e64',
-  manifest: '12cbb472a33ccb972d9caedc1fa9f4f25e68af402c6feea5b11f8ae8b94fb437',
+  envelope: '71ea51313bc087f2c8e42a19f602d3105f564a230179b68ded19c44fafe39284',
+  manifest: '11b816598a9e7a6cb2f28e75de9a76531cc89a01250ed8afcaf5753d6a7a2a0c',
+  issuedAt: '2026-12-19T00:27:32.527Z',
+  expiresAt: null,
   keyId: 'sonuvi-lab-gate-c-20261105',
   signer: 'w7kQBpYG5LGnoJvbAdiN1O7pde8QZkdEoJU0sIFjYkg',
   activationCapsule: '53b3411ec29e300dc30c0a2e207705c594e6721052a29f7d1eeef5478265455d',
   activationCapsuleBytes: 89776,
   assets: {
-    'CHECKSUMS.sha256': { sha256: 'a4d12800c792045dc59dace5c2fb2f06899db083dacdeadf3a0a9d0b839ee790', bytes: 708 },
-    'LAB-README.md': { sha256: '8ac730c8191faf707adf00ada8404f6730fe68479ed7e62271eca8b860619156', bytes: 505 },
-    'ios-integration-handoff.json': { sha256: '7665bad53060c3bb88a4f7713fe88410a3bac7fcb950c4f420bde623c94fe1c7', bytes: 1944 },
-    'release-envelope.json': { sha256: '8d8a6f4b595dc1bf2db4f2f02c60c4d2b668500f4d6cd047aa35bd4959280e64', bytes: 898 },
+    'CHECKSUMS.sha256': { sha256: 'c4b6e1a2e2a83d2897f848fa4d80ce8a9d87838804f62eac22686fea3025b6db', bytes: 708 },
+    'LAB-README.md': { sha256: '98da036f8288c71a5c5ab8dcf027df478c746547105bbb050f09727d85ec6da2', bytes: 505 },
+    'ios-integration-handoff.json': { sha256: '9e0248dd3a6d07345dbe6ed69e47c16b6aa87ef7fc9ac5370868697eb1e4947f', bytes: 1944 },
+    'release-envelope.json': { sha256: '71ea51313bc087f2c8e42a19f602d3105f564a230179b68ded19c44fafe39284', bytes: 898 },
     'release-trust-anchors.json': { sha256: 'fc950d27f9165446851712861265a0127e744f46ac5dedcfd5d0f4ed749387cf', bytes: 155 },
-    'sonuvi-62ea3b11df2b4987ac80b2c8723d5c8cbd2d7d406b997fd69eba8dde574871d4-linux-arm64.tar': { sha256: 'c456bbef7792f75cc39358569b7dd3c2f8aac006b292c727f3447aec9352c979', bytes: 54205952 },
-    'sonuvi-bootstrap-kit-v2.tar': { sha256: '3850bdcb436f1160b586b2872167b43bb929e0852366fc581bcce1288bbecfa1', bytes: 293888 },
+    'sonuvi-b30644b22a396a7d09310bdfa273bb1b678d3f09b79873e4c775d60354d1ca6b-linux-arm64.tar': { sha256: '59eeabe35d804a81df3749e183f4d9b04bb3e997620f0aea762efcf024dde12b', bytes: 54206464 },
+    'sonuvi-bootstrap-kit-v2.tar': { sha256: 'b262de2fc7e40a1b7d15297fee43855e55c80060998b249496f89b722e5e61c7', bytes: 293888 },
     'sonuvi-lab-gate-c-20261105-public.pem': { sha256: '91d4d2fdfe28131f3360fe76a0f5ef19ab5ae4276abf8c51e8858554ffde610f', bytes: 113 },
   },
 };
@@ -56,10 +58,12 @@ try {
   const envelopeBytes = await fs.readFile(path.join(releaseRoot, 'release-envelope.json'));
   const envelope = JSON.parse(envelopeBytes);
   const metadata = envelope.payload;
-  if (metadata.expiresAt !== null) throw new Error('Public upgrade must have no deadline');
+  if (metadata.issuedAt !== expected.issuedAt || metadata.expiresAt !== expected.expiresAt) {
+    throw new Error('Public upgrade envelope timing mismatch');
+  }
   const trustedAnchors = { [envelope.keyId]: publicKey.toString('utf8') };
   if (envelope.keyId !== expected.keyId) throw new Error('Unexpected signer key ID');
-  for (const date of ['2026-12-19', '2100-01-01', '2500-01-01']) {
+  for (const date of ['2026-12-18T00:00:00Z', '2100-01-01', '2500-01-01']) {
     verifySignedGateCReleaseMetadata({ envelope, trustedAnchors, now: Date.parse(date) });
   }
   assertExactPublicAsset({ name: archive, bytes: await fs.readFile(path.join(releaseRoot, archive)), expectedBytes: expected.archiveBytes, expectedSha256: expected.archive });
