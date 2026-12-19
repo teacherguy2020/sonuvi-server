@@ -20,6 +20,7 @@ import {
   verifyMobileToken as verifySignedMobileToken,
 } from '../lib/mobile-auth.mjs';
 import {
+  browseAlbumId,
   buildMobileCatalog,
   createMobileQueueItemId,
   publicMobileAlbum,
@@ -2072,7 +2073,7 @@ export function registerMobileRoutes(app, deps = {}) {
         });
         const row = rows.get(token);
         row.trackCount += 1;
-        if (track.albumId) row.albumIds.add(track.albumId);
+        if (track.albumId) row.albumIds.add(browseAlbumId(catalog, track.albumId));
       }
     }
     return Array.from(rows.values())
@@ -2976,7 +2977,7 @@ export function registerMobileRoutes(app, deps = {}) {
     const albumIds = new Set(
       catalog.tracks
         .filter((track) => genreTokens(track.genre).includes(wanted))
-        .map((track) => track.albumId)
+        .map((track) => browseAlbumId(catalog, track.albumId))
         .filter(Boolean)
     );
     const albums = catalog.albums

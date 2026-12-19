@@ -21,7 +21,7 @@ function response(status, { location, chunks = [] } = {}) {
   };
 }
 
-const baseURL = new URL('https://github.com/teacherguy2020/sonuvi-server/releases/download/server-upgrade-2026.12.18-no-deadline-b30644b2/');
+const baseURL = new URL('https://github.com/teacherguy2020/sonuvi-server/releases/download/server-upgrade-2026.12.19-no-deadline-48ce6e37/');
 
 test('public release acquisition permits only HTTPS GitHub release CDN redirects, omits credentials, and stays bounded', async () => {
   const calls = [];
@@ -60,7 +60,7 @@ test('bootstrap-kit manifest reader extracts the published manifest path only', 
   const archivePath = path.join(root, 'sonuvi-bootstrap-kit-v2.tar');
   const manifest = {
     contract: 'sonuvi.gate-c-bootstrap-kit.v2', version: 2,
-    releaseId: 'sonuvi-b30644b22a396a7d09310bdfa273bb1b678d3f09b79873e4c775d60354d1ca6b',
+    releaseId: 'sonuvi-48ce6e37428697bdc19b7f6d2c2e38978ec9208792830b9e3e2621bc1d0d139c',
     keyId: 'sonuvi-lab-gate-c-20261105', target: { os: 'linux', architecture: 'arm64' }, files: [],
   };
   try {
@@ -75,10 +75,10 @@ test('bootstrap-kit manifest reader extracts the published manifest path only', 
 
 test('v2 verifier reads flavor contract from the hash-verified bootstrap-kit manifest', async () => {
   // This matches the published envelope schema: bootstrap has only version and sha256.
-  const publishedMetadata = { bootstrap: { version: 2, sha256: 'b262de2fc7e40a1b7d15297fee43855e55c80060998b249496f89b722e5e61c7' } };
+  const publishedMetadata = { bootstrap: { version: 2, sha256: '2c29c875943eb436f168c2bb149837d3dbb2b57d7b3be0bda75702d093ac4aae' } };
   const publishedKitManifest = {
     contract: 'sonuvi.gate-c-bootstrap-kit.v2', version: 2,
-    releaseId: 'sonuvi-b30644b22a396a7d09310bdfa273bb1b678d3f09b79873e4c775d60354d1ca6b',
+    releaseId: 'sonuvi-48ce6e37428697bdc19b7f6d2c2e38978ec9208792830b9e3e2621bc1d0d139c',
     keyId: 'sonuvi-lab-gate-c-20261105', target: { os: 'linux', architecture: 'arm64' }, files: [],
   };
   assert.doesNotThrow(() => assertBootstrapFlavor({ name: 'sonuvi-bootstrap-kit-v2.tar', metadata: publishedMetadata, manifest: publishedKitManifest, expectedVersion: 2, expectedContract: 'sonuvi.gate-c-bootstrap-kit.v2' }));
@@ -86,28 +86,29 @@ test('v2 verifier reads flavor contract from the hash-verified bootstrap-kit man
   assert.throws(() => assertBootstrapFlavor({ name: 'sonuvi-bootstrap-kit-v1.tar', metadata: { bootstrap: { version: 1 } }, manifest: publishedKitManifest, expectedVersion: 2, expectedContract: 'sonuvi.gate-c-bootstrap-kit.v2' }), /Unexpected bootstrap kit flavor/);
   const source = await fs.readFile(new URL('../scripts/verify-public-upgrade.mjs', import.meta.url), 'utf8');
   for (const pin of [
-    'bb366f1acc233f62da5ea7f37f7ec5ddc29ce983',
-    'sonuvi-b30644b22a396a7d09310bdfa273bb1b678d3f09b79873e4c775d60354d1ca6b',
-    'server-upgrade-2026.12.18-no-deadline-b30644b2',
-    '59eeabe35d804a81df3749e183f4d9b04bb3e997620f0aea762efcf024dde12b',
-    '54206464',
-    '11b816598a9e7a6cb2f28e75de9a76531cc89a01250ed8afcaf5753d6a7a2a0c',
-    'b262de2fc7e40a1b7d15297fee43855e55c80060998b249496f89b722e5e61c7',
+    '36499635e59ecd3e9089b75f277fbf27916ca9a8',
+    'sonuvi-48ce6e37428697bdc19b7f6d2c2e38978ec9208792830b9e3e2621bc1d0d139c',
+    'server-upgrade-2026.12.19-no-deadline-48ce6e37',
+    'f6937960a65273c31cdae0355bac56a055412b4ad0b33457ba794c06e8bd543a',
+    '54211072',
+    '1bbb715218bf3a6b0d2cd8f0bc35cff390e871654a6123407be045abac73e67e',
+    '2c29c875943eb436f168c2bb149837d3dbb2b57d7b3be0bda75702d093ac4aae',
     '293888',
-    '71ea51313bc087f2c8e42a19f602d3105f564a230179b68ded19c44fafe39284',
-    'c4b6e1a2e2a83d2897f848fa4d80ce8a9d87838804f62eac22686fea3025b6db',
-    '98da036f8288c71a5c5ab8dcf027df478c746547105bbb050f09727d85ec6da2',
-    '9e0248dd3a6d07345dbe6ed69e47c16b6aa87ef7fc9ac5370868697eb1e4947f',
+    'b29caa9edbae22b69cb53af2ecd299f63471b3cf6fb055354f8e5f9069425a3c',
+    '9502698c6eba00883e26072276d36f32279884cae8a6c432ea556314494ea47b',
+    'e67d4404d27e24c9b748d141d1e7368b2f21174cf71dbd46afe1c1d87e14b63a',
+    '7690ada4408efdc24cb2a7ce6e5ec774b54e7c03b33405aa5f1ee360aab24d85',
     'fc950d27f9165446851712861265a0127e744f46ac5dedcfd5d0f4ed749387cf',
     '91d4d2fdfe28131f3360fe76a0f5ef19ab5ae4276abf8c51e8858554ffde610f',
     '708', '505', '1944', '898', '155', '113',
     'sonuvi.gate-c-bootstrap-kit.v2',
     '53b3411ec29e300dc30c0a2e207705c594e6721052a29f7d1eeef5478265455d',
     '89776',
-    '2026-12-19T00:27:32.527Z',
+    '2026-12-19T13:06:19.713Z',
   ]) assert.ok(source.includes(pin), `missing upgrade pin: ${pin}`);
   assert.match(source, /Object\.entries\(expected\.assets\)/);
   assert.match(source, /verified\.assets\.size !== Object\.keys\(expected\.assets\)\.length/);
+  assert.match(source, /expiresAt: null/);
   assert.match(source, /metadata\.issuedAt !== expected\.issuedAt \|\| metadata\.expiresAt !== expected\.expiresAt/);
   assert.match(source, /envelope\.keyId !== expected\.keyId/);
   assert.match(source, /'2026-12-18T00:00:00Z', '2100-01-01', '2500-01-01'/);

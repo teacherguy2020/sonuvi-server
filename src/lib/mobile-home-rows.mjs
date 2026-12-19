@@ -1,5 +1,6 @@
 import { isMusicLibraryTrack } from './music-library-counts.mjs';
 import {
+  browseAlbumId,
   publicMobileAlbum,
   publicMobileArtist,
   publicMobileTrack,
@@ -148,7 +149,7 @@ function itemId(makeItemId, source, kind, identity, fallback) {
 
 function catalogAlbumFor(catalog, { catalogTrack, album, artist } = {}) {
   if (catalogTrack?.albumId) {
-    const direct = catalog?.byAlbumId?.get(catalogTrack.albumId);
+    const direct = catalog?.byAlbumId?.get(browseAlbumId(catalog, catalogTrack.albumId));
     if (direct) return direct;
   }
 
@@ -416,9 +417,17 @@ function mapItem(source, raw, context, index) {
 function buildMobileHomeRow(source, result, context) {
   const definition = mobileHomeRowDefinition(source);
   if (!definition) return null;
+  const seenAlbums = new Set();
   const items = sourceItems(result?.payload, source)
     .map((raw, index) => mapItem(source, raw, context, index))
-    .filter(Boolean);
+    .filter((item) => {
+      if (!item) return false;
+      const id = definition.kind === 'album' ? item.albumItem?.id : null;
+      if (!id) return true;
+      if (seenAlbums.has(id)) return false;
+      seenAlbums.add(id);
+      return true;
+    });
   return {
     id: source,
     title: definition.title,

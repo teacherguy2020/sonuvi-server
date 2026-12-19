@@ -8,31 +8,31 @@ import { verifySignedGateCReleaseMetadata } from '../src/lib/sonuvi-gate-c-relea
 import { loadGateCLabDistribution } from '../src/lib/sonuvi-gate-c-lab-distribution.mjs';
 import { assertBootstrapFlavor, assertExactPublicAsset, downloadPublicReleaseAsset, readBootstrapKitManifest } from './public-release-verifier.mjs';
 
-const sourceCommit = 'bb366f1acc233f62da5ea7f37f7ec5ddc29ce983';
-const releaseId = 'sonuvi-b30644b22a396a7d09310bdfa273bb1b678d3f09b79873e4c775d60354d1ca6b';
-const tag = 'server-installer-2026.12.18-no-deadline-b30644b2';
+const sourceCommit = '36499635e59ecd3e9089b75f277fbf27916ca9a8';
+const releaseId = 'sonuvi-48ce6e37428697bdc19b7f6d2c2e38978ec9208792830b9e3e2621bc1d0d139c';
+const tag = 'server-installer-2026.12.19-no-deadline-48ce6e37';
 const base = new URL(`https://github.com/teacherguy2020/sonuvi-server/releases/download/${tag}/`);
 const expected = {
-  archive: '59eeabe35d804a81df3749e183f4d9b04bb3e997620f0aea762efcf024dde12b',
-  archiveBytes: 54206464,
-  bootstrap: '4d60311e1d7ebbe4cc4eec1581caadd8db663346b0b50bdb8e69fa7aa54cebfe',
+  archive: 'f6937960a65273c31cdae0355bac56a055412b4ad0b33457ba794c06e8bd543a',
+  archiveBytes: 54211072,
+  bootstrap: '36805b43c1213c7b6f2098468ac5bc8a84ff21ae93fab744d2667c53f06bd44d',
   bootstrapBytes: 200192,
-  envelope: 'd4b643fbde2b04ca83e4ae75ed3955d396d4d9a9d8d2bde0c5283f7e4e96aa44',
-  manifest: '11b816598a9e7a6cb2f28e75de9a76531cc89a01250ed8afcaf5753d6a7a2a0c',
-  issuedAt: '2026-12-19T00:27:29.083Z',
+  envelope: 'b6ce6b448b207f6bef046fefed4d6967667effef4338a3bd74832c7a94adfbb0',
+  manifest: '1bbb715218bf3a6b0d2cd8f0bc35cff390e871654a6123407be045abac73e67e',
+  issuedAt: '2026-12-19T13:06:14.640Z',
   expiresAt: null,
   keyId: 'sonuvi-lab-gate-c-20261105',
   signer: 'w7kQBpYG5LGnoJvbAdiN1O7pde8QZkdEoJU0sIFjYkg',
   activationCapsule: '8cf9c308f6cea901f77ad6b44b41062b481987e79370d7022eeee2444815ef98',
   activationCapsuleBytes: 8516,
   assets: {
-    'CHECKSUMS.sha256': { sha256: 'c00b0e6c473feed03fe7aa99bba3f82e8d5d341c281670c52e423cc451a1219a', bytes: 708 },
-    'LAB-README.md': { sha256: '8f474b7b8e9f3c41ada01ba29afa4d8a92cb3d4f18eddbb51d37dd269817e94e', bytes: 406 },
-    'ios-integration-handoff.json': { sha256: 'dc90a16c71b7f76978518768a67947d8589aaeb3bf27d51294c545cddcc38efa', bytes: 1605 },
-    'release-envelope.json': { sha256: 'd4b643fbde2b04ca83e4ae75ed3955d396d4d9a9d8d2bde0c5283f7e4e96aa44', bytes: 898 },
+    'CHECKSUMS.sha256': { sha256: '7361157ade64d595a6b8d8d07425b8f23669ac8f364148c76b7b80be827136df', bytes: 708 },
+    'LAB-README.md': { sha256: '120e0b652446c6c6204608114dcf76691c5fc78b1581206ee6aa42826076a366', bytes: 447 },
+    'ios-integration-handoff.json': { sha256: '475dba7d5bb0ac1c383ff768c2d05ceb2e55d67cc00dcf398344d9a3a8c76616', bytes: 1605 },
+    'release-envelope.json': { sha256: 'b6ce6b448b207f6bef046fefed4d6967667effef4338a3bd74832c7a94adfbb0', bytes: 898 },
     'release-trust-anchors.json': { sha256: 'fc950d27f9165446851712861265a0127e744f46ac5dedcfd5d0f4ed749387cf', bytes: 155 },
-    'sonuvi-b30644b22a396a7d09310bdfa273bb1b678d3f09b79873e4c775d60354d1ca6b-linux-arm64.tar': { sha256: '59eeabe35d804a81df3749e183f4d9b04bb3e997620f0aea762efcf024dde12b', bytes: 54206464 },
-    'sonuvi-bootstrap-kit-v1.tar': { sha256: '4d60311e1d7ebbe4cc4eec1581caadd8db663346b0b50bdb8e69fa7aa54cebfe', bytes: 200192 },
+    'sonuvi-48ce6e37428697bdc19b7f6d2c2e38978ec9208792830b9e3e2621bc1d0d139c-linux-arm64.tar': { sha256: 'f6937960a65273c31cdae0355bac56a055412b4ad0b33457ba794c06e8bd543a', bytes: 54211072 },
+    'sonuvi-bootstrap-kit-v1.tar': { sha256: '36805b43c1213c7b6f2098468ac5bc8a84ff21ae93fab744d2667c53f06bd44d', bytes: 200192 },
     'sonuvi-lab-gate-c-20261105-public.pem': { sha256: '91d4d2fdfe28131f3360fe76a0f5ef19ab5ae4276abf8c51e8858554ffde610f', bytes: 113 },
   },
 };
