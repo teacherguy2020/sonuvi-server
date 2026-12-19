@@ -67,12 +67,34 @@
       || source === 'external-upnp';
   }
 
+  function usableArtwork(raw) {
+    const value = String(raw || '').trim();
+    // A bad upstream join can produce values such as
+    // "https://https://host/art.jpg". Do not hand those to current-art: it
+    // makes the display blank instead of allowing the radio logo fallback.
+    return value && !/^https?:\/\/https?:\/\//i.test(value) ? value : '';
+  }
+
+  function radioNeedsStationLogo(data = {}) {
+    if (!isRadio(data)) return false;
+    // "no-art" is the explicit outcome from radio enrichment. It must win
+    // over any stale/malformed presentation fields from an earlier lookup.
+    if (/\bno[-\s]?art\b/i.test(String(data?.radioLookupReason || ''))) return true;
+    return ![data?.displayArtUrl, data?.albumArtUrl, data?.altArtUrl]
+      .map(usableArtwork)
+      .some(Boolean);
+  }
+
   function source(data = {}, options = {}) {
     const head = options.head || data?.__queueHead || null;
     const podcast = !!data?.isPodcast || /\/podcasts?\//i.test(String(data?.file || ''));
+    if (radioNeedsStationLogo(data)) return stationLogo(data, options);
+
     const candidates = podcast && head?.thumbUrl
       ? [head.thumbUrl, data.displayArtUrl, data.albumArtUrl, data.altArtUrl, data.stationLogoUrl]
       : [data.displayArtUrl, data.albumArtUrl, data.altArtUrl, data.stationLogoUrl, head?.thumbUrl];
+    // Keep non-radio selection unchanged. Radio malformed artwork is only
+    // filtered when deciding whether it should fall back to a station logo.
     return candidates.map((x) => String(x || '').trim()).find(Boolean) || '';
   }
 
@@ -90,6 +112,10 @@
 
   function foreground(data = {}, options = {}) {
     const value = source(data, options);
+    // The file-aware radio-logo endpoint is already the canonical, cached
+    // image. Keep it direct for the foreground while the blur route receives
+    // this exact same source below.
+    if (radioNeedsStationLogo(data)) return value;
     return currentUrl(value, options.base);
   }
 
@@ -343,6 +369,7 @@
     isUpnp,
     motionArtEnabled,
     normalizeAppleMusicUrl,
+    radioNeedsStationLogo,
     titleCaseArtist,
     resolveLocalMotionMp4,
     resolveMotionFor,

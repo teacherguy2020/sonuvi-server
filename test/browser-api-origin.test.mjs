@@ -28,27 +28,27 @@ test('HTTP artwork and safe HTTPS artwork remain unchanged',()=>{
  assert.equal(art('https://sonuvi.local').trackUrl('/art/track.jpg','song.flac'),'https://sonuvi.local/art/track.jpg');
 });
 const artworkHelperVersions={
- 'app.html':'20261028-https1',
- 'index.html':'20261128-album-motion',
- 'player-render.html':'20261128-album-motion',
- 'player.html':'20261028-https1',
- 'peppy.html':'20261028-https1',
- 'controller-now-playing.html':'20261128-album-motion',
- 'controller-now-playing-grid.html':'20261128-album-motion',
- 'controller-now-playing-tablet.html':'20261128-album-motion',
- 'diagnostics.html':'20261028-https1',
- 'display.html':'20261028-https1',
- 'visualizer.html':'20261028-https1',
- 'mobile.html':'20261028-https1',
- 'kiosk-designer.html':'20261028-https1',
+ 'app.html':'20261219-radio-logo',
+ 'index.html':'20261219-radio-logo',
+ 'player-render.html':'20261219-radio-logo',
+ 'player.html':'20261219-radio-logo',
+ 'peppy.html':'20261219-radio-logo',
+ 'controller-now-playing.html':'20261219-radio-logo',
+ 'controller-now-playing-grid.html':'20261219-radio-logo',
+ 'controller-now-playing-tablet.html':'20261219-radio-logo',
+ 'diagnostics.html':'20261219-radio-logo',
+ 'display.html':'20261219-radio-logo',
+ 'visualizer.html':'20261219-radio-logo',
+ 'mobile.html':'20261219-radio-logo',
+ 'kiosk-designer.html':'20261219-radio-logo',
 };
-const staleArtworkHelper='scripts/now-playing-art.js?v=20261028-https1';
+const staleArtworkHelpers=['scripts/now-playing-art.js?v=20261014-upnp-motion2','scripts/now-playing-art.js?v=20261028-https1','scripts/now-playing-art.js?v=20261128-album-motion'];
 test('all affected pages parse and load their expected shared helper before consumers',()=>{
  for(const [page,version] of Object.entries(artworkHelperVersions)){
   const s=fs.readFileSync(path.join(root,page),'utf8');
   const expectedArtworkHelper=`scripts/now-playing-art.js?v=${version}`;
   assert.ok(s.includes(expectedArtworkHelper),`${page} is missing ${expectedArtworkHelper}`);
-  if(version!=='20261028-https1')assert.equal(s.includes(staleArtworkHelper),false,`${page} must not retain the stale artwork helper tag`);
+  for(const stale of staleArtworkHelpers) assert.equal(s.includes(stale),false,`${page} must not retain ${stale}`);
   if(s.includes('scripts/index-ui.js'))assert(s.indexOf('scripts/now-playing-art.js')<s.indexOf('scripts/index-ui.js'),page);
   for(const [index,m] of [...s.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)].entries()){
    if(/\bsrc\s*=/.test(m[1])||/type=["'](?:application\/(?:ld\+)?json|importmap)/i.test(m[1]))continue;
