@@ -74,6 +74,14 @@ MPD song IDs identify queue occurrences; OpenHome Playlist IDs and native queue
 occurrence UUIDs are separate identity domains. Duplicate tracks can have distinct
 queue occurrences.
 
+Native album browsing can attach one untagged track to a release when the
+other tracks in the same folder share its album artist, title, and release ID
+and each position is unique. The original track ID and prior album link
+remain valid. When a collection contains a strict subset of a sibling
+album, with matching titles and positions and no conflicting release ID,
+native album lists and shelves show the full album. Saved playlists still
+refer to their original files.
+
 Metadata enrichment and cached/resized artwork are Server functions; native
 MusicKit metadata and Apple artwork resolution also exist independently in clients.
 Local availability manifests map canonical Server IDs to relative client files;
