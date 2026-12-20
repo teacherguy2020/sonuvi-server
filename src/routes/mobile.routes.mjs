@@ -1724,6 +1724,9 @@ export function registerMobileRoutes(app, deps = {}) {
     const isPlaying = Boolean(payload.isPlaying) || state === 'play';
     const currentMobileTrack = await resolveMobileCurrentTrack(candidateFile);
     await enrichSourceAudio(currentMobileTrack.track);
+    if (useAlexaNowPlaying && currentMobileTrack.track) {
+      artworkUrl = publicMobileTrack(currentMobileTrack.track, { baseUrl }).artworkUrl || artworkUrl;
+    }
     const currentItemIsLocal = !payload.isAirplay
       && !currentMobileTrack.disabled
       && Boolean(currentMobileTrack.track);
@@ -1783,6 +1786,7 @@ export function registerMobileRoutes(app, deps = {}) {
       isUpnp,
       animatedArt,
       ...sanitizeMobileNowPlaying(payload),
+      ...(useAlexaNowPlaying ? { source: 'alexa' } : {}),
       ...(isMacMusic ? {
         isMacMusic: true,
         outputDevice: 'Cavalli USB DAC',
