@@ -1,5 +1,8 @@
 # Sonuvi tvOS and Sonuvi Server
 
+> **Qobuz/PiBuZ retired (2026-12-23).** Server no longer provides Qobuz/PiBuZ setup, discovery/status, playback observation/control, queue, artwork, or account features. Legacy settings and stored records are retained but inert. Any Qobuz/PiBuZ route, identifier, topology, or test mentioned below is historical evidence, not a supported offer. Generic UPnP/OpenHome remains supported independently.
+
+
 **Status: native implementation inspected at Apple source revision
 `520d9a365e7486e19a76f57b0edba6d4bf3929f2`; not a new physical acceptance claim.**
 Native code resides in a separate private Apple repository, not in Sonuvi Server.
@@ -8,7 +11,7 @@ Native code resides in a separate private Apple repository, not in Sonuvi Server
 
 Server gives the TV a shared local catalog, search/facets, playlists, Queue Wizard,
 metadata/artwork, history and controlled access to music files without mounting a
-music disk on Apple TV. It also provides Home moOde controls and PiBuZ observation.
+music disk on Apple TV. It also provides Home moOde controls; retired PiBuZ observations are not available.
 Those capabilities require a reachable, authorized Server and relevant backend.
 Apple Music authorization, native MusicKit playback and supported direct native
 controller connections do not require Server to carry Apple Music audio.
@@ -76,7 +79,7 @@ reconnect queries state rather than replaying uncertain commands. Upcoming queue
 edits obey advertised capabilities and protect current/prior occurrences. Switching
 output does not itself transfer queues or stop another engine.
 
-Local AVFoundation, MusicKit, Home MPD, Qobuz Connect observation and OpenHome are
+Local AVFoundation, MusicKit, Home MPD, and OpenHome are
 separate contexts. TV state is not automatically the Server's global `/now-playing`
 authority. Foreground observation is not a promise of background TV execution.
 Unified routing of arbitrary physical selections to TV/Apple Music is **planned**.

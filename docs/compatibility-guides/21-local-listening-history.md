@@ -16,7 +16,7 @@ The MPD polling path excludes radio/stream entries, podcasts, AirPlay, and
 Alexa-mode playback. Native clients may also report supported catalog, radio,
 or podcast observations through `POST /v1/mobile/playback/events`; those use
 the same Server-side qualification and deduplication path and are recorded as
-source `ios-device` when they qualify. Qobuz Connect is excluded while PiBuZ
+source `ios-device` when they qualify. Retired Qobuz/PiBuZ records are excluded; historical PiBuZ
 owns the renderer, and UPnP playback suppresses the duplicate MPD observer.
 The store is local to the Now Playing host; Last.fm submission is a separate
 server-side hook.

@@ -11,6 +11,9 @@ confidence: high
 
 # deployment and ops
 
+> **Qobuz/PiBuZ retired (2026-12-23).** Server no longer provides Qobuz/PiBuZ setup, discovery/status, playback observation/control, queue, artwork, or account features. Legacy settings and stored records are retained but inert. Any Qobuz/PiBuZ route, identifier, topology, or test mentioned below is historical evidence, not a supported offer. Generic UPnP/OpenHome remains supported independently.
+
+
 > For the current ecosystem and implementation boundaries, see
 > [architecture](architecture.md), [capabilities](platform-capabilities.md) and
 > [deployment/storage](deployment-storage.md). Dated operational examples below

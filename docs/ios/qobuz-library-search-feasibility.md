@@ -1,13 +1,15 @@
 # Qobuz library and search feasibility
 
+> **Qobuz/PiBuZ retired (2026-12-23).** Server no longer provides Qobuz/PiBuZ setup, discovery/status, playback observation/control, queue, artwork, or account features. Legacy settings and stored records are retained but inert. Any Qobuz/PiBuZ route, identifier, topology, or test mentioned below is historical evidence, not a supported offer. Generic UPnP/OpenHome remains supported independently.
+
+
 Last reviewed: 2026-10-19 America/Chicago
 
 ## Verdict
 
-Qobuz Connect is usable as a mediated renderer/playback transport today.
-Qobuz library browsing and search are **not yet an approved implementation
-target** in the current PiBuZ codebase. The next milestone should be a
-read-only authentication/API spike, not a large provider implementation.
+Qobuz Connect is retired and is not an implementation target. This feasibility
+assessment is preserved as historical evidence only; do not initiate an
+authentication/API spike or provider implementation from it.
 
 ## What exists today
 
@@ -66,5 +68,5 @@ catalog provider is evaluated.
 4. Define the provider-neutral contract and tests before adding production
    catalog storage or native iOS UI.
 
-Until that authorization/capability proof exists, the supported Qobuz scope
-is Connect playback, queue observation/control, and saved queue persistence.
+The former Qobuz scope—Connect playback, queue observation/control, and saved
+queue persistence—is retired. Legacy data remains preserved but inert.

@@ -1,5 +1,8 @@
 # Sonuvi documentation refinement plan — October 2026 DeepWiki comparison
 
+> **Qobuz/PiBuZ retired (2026-12-23).** Server no longer provides Qobuz/PiBuZ setup, discovery/status, playback observation/control, queue, artwork, or account features. Legacy settings and stored records are retained but inert. Any Qobuz/PiBuZ route, identifier, topology, or test mentioned below is historical evidence, not a supported offer. Generic UPnP/OpenHome remains supported independently.
+
+
 **Status: proposed only.** No canonical edits, code changes, deployment, commits, pushes or iOS assignments authorized by this plan. Evidence and finding IDs are in [the comparison report](deepwiki-comparison-2026-10.md); full page coverage is in [the ledger](../../audit-evidence/page-ledger.md).
 
 ## Priorities and scope

@@ -11,6 +11,9 @@ confidence: high
 
 # UPnP/DLNA control point
 
+> **Qobuz/PiBuZ retired (2026-12-23).** Server no longer provides Qobuz/PiBuZ setup, discovery/status, playback observation/control, queue, artwork, or account features. Legacy settings and stored records are retained but inert. Any Qobuz/PiBuZ route, identifier, topology, or test mentioned below is historical evidence, not a supported offer. Generic UPnP/OpenHome remains supported independently.
+
+
 ## Scope
 
 Sonuvi now contains a generic UPnP/DLNA control-point foundation. Milestone 1
@@ -180,46 +183,25 @@ server-side opaque-reference proxy with bounded local-host validation.
 Page initialization performs only discovery, ContentDirectory reads,
 read-only renderer inspection, and current-queue reads. It does not create a
 queue, select a track, or issue AVTransport commands. Playback remains an
-explicit user action and is still guarded by the server's ownership and MPD/
-Qobuz gates.
+explicit user action and is still guarded by the server's current ownership and MPD gates.
 
-## Qobuz account status and unauthenticated browsing
+## Retired Qobuz provider behavior
 
-The separate Qobuz account-status surface (not the Qobuz Connect transport
-surface) adds the authenticated read-only route
-`GET /config/qobuz/account/status`. It probes discovered MediaServer roots and
-identifies the Qobuz provider only when the root contains its `0$qobuz$`
-namespace. That proves MediaServer discovery, not account login;
-the response therefore reports `not_connected` with authentication
-`not_verified` until an approved authorization mechanism exists. The response
-contains no Qobuz password, token, application material, authorization code,
-cache path, or signed stream URL.
+Server no longer discovers, probes, configures, or controls Qobuz through
+UPnP. Historical object namespace `0$qobuz$`, `QOBUZ_AUTH_REQUIRED`, Qobuz
+Account cards, and PiBuZ release behavior are retained only as migration
+evidence; they are not current browser or API offers. Existing stored provider
+settings are preserved and inert.
 
-The Config page presents this state in a native-looking Qobuz Account card
-with a disabled `Connect Qobuz` action. There is no browser password form and
-no active OAuth callback. Future connect/status/cancel/disconnect endpoints
-remain design-only and must keep credentials on moOde.
-
-Browse and Search requests under the Qobuz object namespace receive the
-sanitized `QOBUZ_AUTH_REQUIRED` error only when the bounded UPnP request times
-out. Other media-server timeouts remain `UPNP_TIMEOUT`, so a generic network
-failure is not mislabeled as an authentication failure. The web controller
-clears its loading state within its client bound and links the operator to
-Config for Qobuz status.
-
-The installed moOde Qobuz plugin has a tracked local security override before
-any account test: callback request/code/token values are not logged, the
-callback reports success only after a user ID and token are returned, and the
-Qobuz cache is protected by directory mode `0700` plus an upmpdcli systemd
-`UMask=0077`. The patch and offline/live checks are maintained under
-`ops/moode-overrides/`. This does not make the undocumented Qobuz
-authentication protocol officially authorized; package upgrades require a
-fresh source review and a clean patch application.
+The Music Sources page remains provider-neutral: it discovers ordinary UPnP
+MediaServers, uses opaque browse/search references, mediates artwork, and
+reports generic bounded timeout or request errors without classifying a source
+as Qobuz. It never collects provider credentials.
 
 ## Cross-owner navigation
 
 Use the [authority transition table](playback-authority-by-mode.md#release-and-handoff-are-explicit-transitions)
-for Home/Qobuz/UPnP handoffs. This page describes **Server-mediated** UPnP:
+for Home/UPnP handoffs. This page describes **Server-mediated** UPnP:
 Sonuvi owns the logical queue/session and the renderer executes transport.
 An iOS-native UPnP control path is a different owner; do not attach its state
 to the Server queue merely because both address the same renderer. The

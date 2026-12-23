@@ -1,5 +1,8 @@
 # diagnostics interface
 
+> **Qobuz/PiBuZ retired (2026-12-23).** Server no longer provides Qobuz/PiBuZ setup, discovery/status, playback observation/control, queue, artwork, or account features. Legacy settings and stored records are retained but inert. Any Qobuz/PiBuZ route, identifier, topology, or test mentioned below is historical evidence, not a supported offer. Generic UPnP/OpenHome remains supported independently.
+
+
 ## Purpose
 
 This page documents `now-playing/diagnostics.html`, the diagnostics and live-inspection console in the `now-playing` ecosystem.
@@ -310,7 +313,7 @@ At the moment, this page already has enough evidence to be treated as one of the
 
 It is not just a diagnostics readout. It is a live API console plus multi-surface inspection dashboard, which makes it especially valuable for real troubleshooting work.
 
-## Qobuz Audio Info interpretation
+## Historical Qobuz Audio Info interpretation
 
 The `GET /config/moode/audio-info?view=rows` surface is source-aware when
 Qobuz Connect owns the renderer. The Qobuz source format and decoded PCM are

@@ -11,6 +11,9 @@ confidence: high
 
 # Mobile Live Queue
 
+> **Qobuz/PiBuZ retired (2026-12-23).** Server no longer provides Qobuz/PiBuZ setup, discovery/status, playback observation/control, queue, artwork, or account features. Legacy settings and stored records are retained but inert. Any Qobuz/PiBuZ route, identifier, topology, or test mentioned below is historical evidence, not a supported offer. Generic UPnP/OpenHome remains supported independently.
+
+
 The mobile Live Queue is target-owned. Home moOde and Alexa use the
 bearer-authenticated server/MPD queue used by the working web controllers,
 while This iPhone/iPad uses a canonical native device queue. The device queue
@@ -283,7 +286,7 @@ The native Home Live Queue shelf reuses the same full queue authority after
 initial load. Remote polling replaces only that shelf row when the server queue
 changes, and local playback derives it from the persisted device queue.
 
-## Qobuz Connect live queue semantics
+## Historical Qobuz Connect queue semantics
 
 Qobuz Connect is a separate remote playback target exposed through the
 bearer-authenticated `/v1/mobile/qobuz-connect/queue` contract. Its

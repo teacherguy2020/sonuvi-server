@@ -11,6 +11,9 @@ confidence: medium
 
 # Native iPhone/iPad/CarPlay Phase 1
 
+> **Qobuz/PiBuZ retired (2026-12-23).** Server no longer provides Qobuz/PiBuZ setup, discovery/status, playback observation/control, queue, artwork, or account features. Legacy settings and stored records are retained but inert. Any Qobuz/PiBuZ route, identifier, topology, or test mentioned below is historical evidence, not a supported offer. Generic UPnP/OpenHome remains supported independently.
+
+
 This page documents the current gated server/client foundation for the native
 iPhone, iPad, and CarPlay project. It is separate from the existing browser/
 PWA controller. Device playback is local to the selected Apple device;

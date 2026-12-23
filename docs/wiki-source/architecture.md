@@ -1,5 +1,8 @@
 # Sonuvi Server ecosystem architecture
 
+> **Qobuz/PiBuZ retired (2026-12-23).** Server no longer provides Qobuz/PiBuZ setup, discovery/status, playback observation/control, queue, artwork, or account features. Legacy settings and stored records are retained but inert. Any Qobuz/PiBuZ route, identifier, topology, or test mentioned below is historical evidence, not a supported offer. Generic UPnP/OpenHome remains supported independently.
+
+
 **Status: implemented unless explicitly marked otherwise. Reviewed 2026-12-01.**
 This describes repository source, not universal deployment or physical-device acceptance.
 See [capabilities and evidence](platform-capabilities.md) for component ownership and revision boundaries.
@@ -23,7 +26,7 @@ provider represented in a Sonuvi client.
 ## Source, engine, renderer, controller and authority
 
 - **Music source:** catalog and/or media provider: a mounted library, MediaServer,
-  Apple Music, Qobuz, radio, or attached client storage. Browsing a source does not
+  Apple Music, radio, or attached client storage. Retired Qobuz records are not a music source. Browsing a source does not
   establish that a chosen output can play it.
 - **Playback engine:** executes playback, e.g. MPD, AVFoundation, MusicKit,
   or the PiBuZ receiver. A metadata service is not an engine.
@@ -51,7 +54,7 @@ flowchart TD
   Native -->|direct OpenHome control| OH[OpenHome renderer or proxy]
   OH --> Renderer
   Web -->|Home commands via Server| MPD[moOde and MPD]
-  Server <-->|guarded status and control| Pibuz[Sonuvi PiBuZ Qobuz Connect]
+  Server -. retired compatibility only .-> Pibuz[historical PiBuZ/Qobuz]
   Apple[Apple Music service] --> MK[Native MusicKit engine]
   Mac[Mac Music and external AudioLaz path] -->|private fresh observation| Server
   Hardware[Physical selection and activity controllers] --> Server

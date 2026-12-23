@@ -1,5 +1,8 @@
 # Sonuvi ecosystem integrations
 
+> **Qobuz/PiBuZ retired (2026-12-23).** Server no longer provides Qobuz/PiBuZ setup, discovery/status, playback observation/control, queue, artwork, or account features. Legacy settings and stored records are retained but inert. Any Qobuz/PiBuZ route, identifier, topology, or test mentioned below is historical evidence, not a supported offer. Generic UPnP/OpenHome remains supported independently.
+
+
 **Reviewed 2026-12-01.** Component ownership is explicit: Server integration does
 not imply Server implements the external engine. See [capability matrix](platform-capabilities.md).
 
