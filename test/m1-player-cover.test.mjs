@@ -62,12 +62,12 @@ test('M1 holds a painted cover within the album and accepts late art for the nex
   d.poll('Third', 'Album B', cover('c'));
   assert.equal(d.paints.at(-1)[0], cover('c'));
 });
-test('other player artwork retains its cache and continuity rules', () => {
+test('other player artwork retires Qobuz identity and retains generic, MacMusic, and radio continuity rules', () => {
   const d = display();
-  const qobuz = '/art/current.jpg?qobuz=0123456789abcdef';
-  assert.equal(d.key(qobuz), qobuz);
+  assert.doesNotMatch(script, /qobuz/i);
   assert.equal(d.key('/art/current.jpg?t=123'), '/art/current.jpg');
   assert.equal(d.key('/art/current.jpg?macMusic=invalid'), '/art/current.jpg');
+  assert.equal(d.key(cover('a') + '&t=123#fragment'), cover('a'));
   assert.equal(d.key('/art/radio-logo.jpg?file=station'), '/art/radio-logo.jpg?file=station');
   d.poll('First', 'Album A', '/first.jpg', false);
   d.poll('Second', 'Album A', '/second.jpg', false);
