@@ -1,7 +1,5 @@
 import { UpnpError } from '../lib/upnp-control-point.mjs';
 
-export const QOBUZ_ROOT_OBJECT_PREFIX = '0$qobuz$';
-
 function boolQuery(value, fallback = false) {
   if (value == null || value === '') return fallback;
   return /^(1|true|yes|on)$/i.test(String(value).trim());
@@ -24,15 +22,7 @@ function sendUpnpError(res, error) {
   });
 }
 
-export function classifyUpnpReadError(error, objectId) {
-  const id = String(objectId || '').trim();
-  if (error?.code === 'UPNP_TIMEOUT' && id.startsWith(QOBUZ_ROOT_OBJECT_PREFIX)) {
-    return new UpnpError('Qobuz account authorization is required before this catalog can be browsed.', {
-      code: 'QOBUZ_AUTH_REQUIRED',
-      status: 424,
-      details: { reason: 'Qobuz account authorization has not been verified.' },
-    });
-  }
+export function classifyUpnpReadError(error) {
   return error;
 }
 

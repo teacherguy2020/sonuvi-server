@@ -29,7 +29,6 @@ export const configurationPlugins = [
   plugin('apns', 'Apple Push Notifications', { enabled: enabled(false), topic: string(''), environment: field('string', 'auto', { enum: ['auto', 'sandbox', 'development', 'production'] }) }, ['keyId', 'teamId', 'privateKey']),
   plugin('dlna', 'DLNA MediaServer', { enabled: enabled(false), address: string(''), port: integer(3102, 1, 65535) }),
   plugin('radio', 'Radio', { enabled: enabled(true) }),
-  plugin('qobuz', 'Qobuz', {}),
   plugin('upnp', 'UPnP Sources and Renderers', {}),
   plugin('podcasts', 'Podcasts', { enabled: enabled(false), root: string(''), showsDir:string(''), subscriptionsJson: string('./subscriptions.json') }),
   plugin('mpd', 'MPD', { enabled: enabled(false), host: string(''), port: integer(6600, 1, 65535),musicRoot:string('/var/lib/mpd/music'),stickerPath:string('/var/lib/mpd/sticker.sql') }),

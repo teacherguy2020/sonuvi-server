@@ -13,7 +13,7 @@ In most installs these are on the same host, but they can be split.
 
 moOde/MPD remains authoritative for the Home/local/radio playback paths that
 actually use MPD. It is not a universal authority for every Sonuvi playback
-source. Qobuz Connect, Sonuvi-owned UPnP playback, and native device playback
+source. Sonuvi-owned UPnP playback and native device playback
 have separate state, queue, and control boundaries; the API host arbitrates
 those boundaries and exposes source-aware normalized state.
 
@@ -35,7 +35,7 @@ These are configurable via runtime config (`ports.api`, `ports.ui`).
 2. **API + Web Host (brains + UI host)**
    - Node API server (`moode-nowplaying-api.mjs`)
    - Route modules under `src/routes/*`
-   - Metadata and state normalization (local/radio/UPnP/AirPlay/Qobuz/mobile)
+   - Metadata and state normalization (local/radio/UPnP/AirPlay/mobile)
    - Artwork resolution/caching
    - JSON API on `:3101` (default)
    - Web UI on `:8101` (default)
@@ -79,16 +79,13 @@ These are configurable via runtime config (`ports.api`, `ports.ui`).
 - `POST /v1/mobile/session` enrolls a device with the configured
   `X-Mobile-Enrollment-Code`; access tokens last 12 hours and refresh tokens
   use a separate 365-day `mobile-refresh` scope.
-- Current shared contracts include mobile now-playing/queue, Qobuz Connect,
-  UPnP, Audio Info, local-source availability, playback events, and recent
+- Current shared contracts include mobile now-playing/queue, UPnP, Audio Info, local-source availability, playback events, and recent
   history. Responses use opaque IDs and sanitized server-owned data.
 
 ## Playback mode behavior
 
 - **Local files:** full metadata, ratings/progress shown
 - **Radio:** iTunes enrichment when possible; graceful fallback to station/moOde metadata
-- **Qobuz Connect:** PiBuZ owns the remote receiver/session and queue while
-  Sonuvi observes and exposes guarded controls; Qobuz is not an MPD queue.
 - **UPnP:** Sonuvi owns a guarded logical queue/session for its playback path;
   the renderer's MPD queue is an implementation detail and is not silently
   restored.

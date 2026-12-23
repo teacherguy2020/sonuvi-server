@@ -58,9 +58,7 @@ not a container for every runtime credential or playback integration state:
 - Last.fm read configuration may use the master config, but write credentials
   remain environment-only: `LASTFM_API_SECRET`, `LASTFM_SESSION_KEY`, and the
   selected `LASTFM_MPD_MODE`.
-- Qobuz Connect is a PiBuZ receiver integration. Sonuvi does not store or
-  expose Qobuz account credentials in this config; PiBuZ owns the remote
-  session, while Sonuvi exposes the guarded observation/control boundary.
+- Qobuz integration was deprecated on 2026-12-23 after API access was denied. Legacy Qobuz settings are retained on disk but ignored by Server.
 - UPnP discovery and the approved moOde renderer are runtime integration
   settings, including `UPNP_MOODE_RENDERER_HOST` and bounded discovery/HTTP
   limits. They are not a second MPD or mobile catalog configuration.

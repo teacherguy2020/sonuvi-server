@@ -2449,19 +2449,12 @@ function normalizeArtKey(url) {
   // The file query is part of the identity for the station-logo resolver;
   // dropping it makes every station look like the same cached image.
   if (/\/art\/radio-logo\.jpg(?:\?|$)/i.test(withoutFragment)) return withoutFragment;
-  // M1 and Qobuz current-art URLs carry cover fingerprints in the query.
+  // M1 current-art URLs carry cover fingerprints in the query.
   try {
     const parsed = new URL(withoutFragment, 'http://sonuvi.invalid');
     const macFingerprint = parsed.searchParams.get('macMusic') || '';
     if (/^\/art\/current\.jpg$/i.test(parsed.pathname) && /^[a-f0-9]{64}$/i.test(macFingerprint)) {
       return withoutFragment.split('?')[0] + '?macMusic=' + macFingerprint;
-    }
-    const qobuzFingerprint = parsed.searchParams.get('qobuz') || '';
-    if (
-      /\/art\/current(?:_320)?\.jpg$/i.test(parsed.pathname) &&
-      /^[a-f0-9]{16}$/i.test(qobuzFingerprint)
-    ) {
-      return withoutFragment;
     }
   } catch {}
   // Ignore ordinary cache-busters and fragments so equality is stable.

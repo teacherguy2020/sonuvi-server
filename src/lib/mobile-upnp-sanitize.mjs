@@ -219,10 +219,6 @@ export function sanitizeMobileUpnpPreflight(result = {}) {
   const renderer = result.renderer || {};
   const mpd = result.mpd || {};
   return {
-    qobuz: {
-      active: Boolean(result.qobuz?.active),
-      suppressMpdHistory: Boolean(result.qobuz?.suppressMpdHistory),
-    },
     mpd: {
       state: text(mpd.state, 32),
       playlistLength: numberOrNull(mpd.playlistLength),
@@ -350,7 +346,6 @@ function sourceForNowPlaying(payload = {}) {
   if (explicit === 'upnp-sonuvi' && text(payload.controller, 64).toLowerCase() === 'sonuvi') {
     return 'upnp-sonuvi';
   }
-  if (explicit === 'qobuz-connect' || payload.isQobuz === true) return 'qobuz-connect';
   if (payload.isUpnp === true || text(payload.streamKind, 64).toLowerCase() === 'upnp') {
     return 'external-upnp';
   }
@@ -366,7 +361,7 @@ export function sanitizeMobileNowPlaying(payload = {}) {
     source,
     controller: source === 'upnp-sonuvi'
       ? 'sonuvi'
-      : (source === 'qobuz-connect' ? 'qobuz-connect' : ''),
+      : '',
     transport: source === 'upnp-sonuvi' ? 'upnp' : (source === 'mac-music' ? 'audiolaz-link' : ''),
     renderer: source === 'upnp-sonuvi' ? sanitizeRendererIdentity(payload.renderer) : null,
     ownsAudio: ownsUpnp,

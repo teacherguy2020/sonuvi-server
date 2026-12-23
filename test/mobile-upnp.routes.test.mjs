@@ -291,7 +291,6 @@ function configuredApp(overrides = {}) {
     },
     preflight: async () => ({
       ok: true,
-      qobuz: { active: false, suppressMpdHistory: false },
       mpd: {
         state: 'stop',
         playlistLength: 2,
@@ -622,9 +621,9 @@ test('mobile UPnP errors expose typed safe messages without internal details', a
     params: { deviceId: mediaServer.id },
     query: { objectId: '0$qobuz$' },
   });
-  assert.equal(res.statusCode, 424);
-  assert.equal(res.body.code, 'QOBUZ_AUTH_REQUIRED');
-  assert.match(res.body.error, /Connect the Qobuz account/);
+  assert.equal(res.statusCode, 502);
+  assert.equal(res.body.code, 'UPNP_TIMEOUT');
+  assert.match(res.body.error, /did not respond in time/);
   assert.doesNotMatch(JSON.stringify(res.body), /authorization code|do-not-return|token/);
 });
 
@@ -640,7 +639,7 @@ test('mobile artwork is bearer-authenticated and returned as bounded binary data
   assert.equal(Buffer.isBuffer(res.body), true);
 });
 
-test('mobile Now Playing source classification separates owned UPnP, Qobuz Connect, and external UPnP', () => {
+test('mobile Now Playing source classification separates owned and external UPnP', () => {
   const owned = sanitizeMobileNowPlaying({
     source: 'upnp-sonuvi',
     controller: 'sonuvi',
@@ -654,9 +653,8 @@ test('mobile Now Playing source classification separates owned UPnP, Qobuz Conne
   assert.deepEqual(owned.controls.unsupported, ['seek', 'repeat', 'shuffle']);
   assert.doesNotMatch(JSON.stringify(owned), /artworkUrl|"uri"|location/);
 
-  const qobuz = sanitizeMobileNowPlaying({ source: 'qobuz-connect', isQobuz: true });
-  assert.equal(qobuz.source, 'qobuz-connect');
-  assert.deepEqual(qobuz.controls.allowed, []);
+  const legacyQobuz = sanitizeMobileNowPlaying({ source: 'qobuz-connect', isQobuz: true });
+  assert.equal(legacyQobuz.source, 'mpd');
 
   const external = sanitizeMobileNowPlaying({ isUpnp: true, title: 'External' });
   assert.equal(external.source, 'external-upnp');

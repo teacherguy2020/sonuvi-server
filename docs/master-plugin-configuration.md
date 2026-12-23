@@ -54,7 +54,7 @@ Full migration of old event records and all enablement semantics remains open.
 
 Latest focused Server run: 46 passed, zero failed. Earlier full suite: 835 total,
 817 passed, 11 failed, 7 skipped. Failures include obsolete legacy UI assertions,
-real removed moOde/Qobuz UI parity, and four macOS systemd adapter fixtures.
+real removed moOde UI parity, and four macOS systemd adapter fixtures.
 Do not call the full suite green or silently remove parity tests.
 
 iOS isolated worktree now has master JSON models, shared-draft/conflict handling,
@@ -64,7 +64,7 @@ Swift tests passed; Simulator build is being collected in the active turn. Nativ
 UI acceptance, unsaved navigation handling and validation detail remain unfinished.
 
 Still required: complete direct-reader audit; inline credential migration and
-installer permission provisioning; actual operational checks; moOde/Qobuz controls;
+installer permission provisioning; actual operational checks; moOde controls;
 iOS validation and regression completion; Guided Setup migration/initialization;
 reproducible candidate; live Last.fm and physical acceptance. No commit, push,
 release, physical-client operation or live-host mutation has occurred.
@@ -118,7 +118,7 @@ Full native regression completed successfully (oceanic-harbor, exit 0):
 1,183 tests executed, 8 skipped, 0 failures. Log:
 /Volumes/SammySSD/Sonuvi-Codex/sonuvi-ios-codex/logs/20261113-074028-470916-swift-test.log.
 Next action: finish upgrade migration activation/recovery. Existing-install upgrade wiring remains incomplete; do not
-deploy this candidate. Latest native generic credential/Qobuz edits compile in
+deploy this candidate. Latest native generic credential edits compile in
 Simulator; physical acceptance remains undone. No commit, push, release,
 live-host or physical-client change.
 

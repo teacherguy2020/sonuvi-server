@@ -15,7 +15,6 @@ import { classifyUpnpReadError } from './upnp.routes.mjs';
 
 const SAFE_ERROR_MESSAGES = new Map([
   ['UPNP_AUTH_REQUIRED', 'UPnP authorization is required.'],
-  ['QOBUZ_AUTH_REQUIRED', 'Connect the Qobuz account before browsing this catalog.'],
   ['UPNP_DEVICE_NOT_FOUND', 'The UPnP device is unavailable.'],
   ['UPNP_MEDIA_SERVER_NOT_FOUND', 'The UPnP media server is unavailable.'],
   ['UPNP_RENDERER_NOT_FOUND', 'The approved UPnP renderer is unavailable.'],
@@ -36,7 +35,6 @@ const SAFE_ERROR_MESSAGES = new Map([
   ['UPNP_BAD_REQUEST', 'The UPnP request is invalid.'],
   ['UPNP_OWNERSHIP_LOST', 'Sonuvi no longer owns this UPnP playback session.'],
   ['UPNP_OWNERSHIP_UNCERTAIN', 'UPnP playback ownership could not be verified safely.'],
-  ['UPNP_QOBUZ_ACTIVE', 'Qobuz Connect currently owns the renderer.'],
   ['UPNP_QUEUE_AUTHORITY_REQUIRED', 'Use the Sonuvi UPnP queue control for this playback session.'],
   ['UPNP_TRANSPORT_BAD_STATE', 'Renderer transport ownership is not safe to control in the current state.'],
   ['UPNP_TRANSPORT_UNSUPPORTED', 'The approved renderer does not support that transport action in the current state.'],
@@ -49,7 +47,6 @@ const SAFE_ERROR_MESSAGES = new Map([
   ['UPNP_SESSION_ACTIVE', 'Another UPnP playback session is active.'],
   ['UPNP_TAKEOVER_ACTIVE_SESSION', 'Sonuvi already owns an active UPnP playback session.'],
   ['UPNP_TAKEOVER_CONFIRMATION_REQUIRED', 'Confirm the explicit renderer takeover before continuing.'],
-  ['UPNP_QOBUZ_TAKEOVER_UNSUPPORTED', 'Release Qobuz Connect from the Sonuvi Config page first; UPnP takeover does not release that session automatically.'],
   ['UPNP_TAKEOVER_STOP_FAILED', 'The active playback owner could not be released safely.'],
   ['UPNP_TAKEOVER_STATE_CHANGED', 'Playback ownership changed; refresh state before trying takeover again.'],
   ['UPNP_TAKEOVER_START_FAILED', 'The current owner was released, but the selected UPnP item could not start.'],
@@ -113,7 +110,7 @@ function publicMessage(error) {
 function publicCode(error) {
   const code = text(error?.code, 96).toUpperCase();
   if (SAFE_ERROR_MESSAGES.has(code)) return code;
-  if (/^(?:UPNP|QOBUZ)_[A-Z0-9_:-]+$/.test(code)) return code;
+  if (/^UPNP_[A-Z0-9_:-]+$/.test(code)) return code;
   return 'UPNP_ERROR';
 }
 

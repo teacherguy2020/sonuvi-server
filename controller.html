@@ -884,7 +884,6 @@
     let npCurrentFile = '';
     let npCurrentArtist = '';
     let npPersonnelText = '';
-    let npQobuzActive = false;
     const setArtFlip = (flipped = false)=>{
       const wrap = document.getElementById('npArtWrap');
       if (!wrap) return;
@@ -961,9 +960,6 @@
         const album = decodeHtmlEntities(String(j?.album || '')).trim();
         const file = String(j?.file || '').trim();
         const st = String(j?.state || '').toLowerCase();
-        npQobuzActive = String(j?.source || '').toLowerCase() === 'qobuz-connect'
-          || j?.isQobuz === true
-          || j?.qobuzConnect === true;
         const hasTrack = !!(title || artist || file);
 
         let dispArtist = decodeHtmlEntities(String(j?.displayArtist || artist || '')).trim();
@@ -1126,15 +1122,12 @@
         document.querySelectorAll('#npCtrls .ctl[data-np-act]').forEach((b)=>{
           const act = String(b.getAttribute('data-np-act') || '').toLowerCase();
           const upnpUnsupported = ['shuffle', 'repeat', 'seek'].includes(act);
-          const allow = !npQobuzActive
-            && (!isAlexaMode || ['shuffle','toggle','play','pause','next'].includes(act))
+          const allow = (!isAlexaMode || ['shuffle','toggle','play','pause','next'].includes(act))
             && (!upnpControlsActive || !upnpUnsupported);
           b.disabled = !allow;
           b.style.opacity = allow ? '' : '0.35';
           b.style.pointerEvents = allow ? '' : 'none';
-          if (npQobuzActive) b.title = 'Unavailable while Qobuz Connect owns playback';
-          else if (upnpControlsActive && upnpUnsupported) b.title = 'Not supported for the Sonuvi UPnP queue';
-          else if (b.title === 'Unavailable while Qobuz Connect owns playback') b.title = b.getAttribute('aria-label') || '';
+          if (upnpControlsActive && upnpUnsupported) b.title = 'Not supported for the Sonuvi UPnP queue';
         });
       } catch {}
     }
@@ -2324,8 +2317,7 @@
             // Kiosk mode uses tap/double-tap only (avoid long-press image-select quirks).
             return;
           }
-          if (npQobuzActive) return;
-          try { await sendPlayback('toggle'); } catch {}
+            try { await sendPlayback('toggle'); } catch {}
         }, NP_LONG_MS);
       };
 

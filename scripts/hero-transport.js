@@ -213,33 +213,10 @@
     }
   }
 
-  // Qobuz artwork is served through the current-art proxy with an opaque
-  // fingerprint. Preserve that marker in display identity checks so a new
-  // cover triggers a repaint even when the proxy path and MPD song id stay
-  // the same.
+  // Current-art identity is provider-neutral.
   function artworkMediaIdentity(source) {
     const value = String(source || '').trim();
-    if (!value) return '';
-    try {
-      const outer = new URL(value, window.location.href);
-      const isCurrentArt = (url) => /^\/art\/current(?:_320)?\.jpg$/i.test(url.pathname);
-      const marker = (url) => {
-        if (!isCurrentArt(url)) return '';
-        const version = String(url.searchParams.get('qobuz') || '').trim();
-        return /^[a-f0-9]{16}$/i.test(version) ? version.toLowerCase() : '';
-      };
-      let qobuzVersion = marker(outer);
-      if (!qobuzVersion && isCurrentArt(outer)) {
-        const nestedReference = outer.searchParams.get('v');
-        if (nestedReference) {
-          qobuzVersion = marker(new URL(nestedReference, outer.origin));
-        }
-      }
-      const base = canonicalMediaSrc(value);
-      return qobuzVersion ? `${base}?qobuz=${qobuzVersion}` : base;
-    } catch {
-      return canonicalMediaSrc(value);
-    }
+    return value ? canonicalMediaSrc(value) : '';
   }
 
   function motionArtEnabled() {

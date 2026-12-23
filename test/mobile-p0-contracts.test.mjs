@@ -260,7 +260,7 @@ test('Home mobile Consume preserves the legacy toggle and supports typed authori
   assert.equal(mismatch.body.code, 'MOBILE_CONSUME_READBACK_MISMATCH');
 });
 
-test('Home mobile seek bounds and Qobuz ownership fail closed without releasing Qobuz', async () => {
+test('Home mobile seek bounds and generic ownership conflicts fail closed', async () => {
   const calls = [];
   const app = registerFixture(async () => 'OK\n', {
     fetchInternalRequest: async (pathname, options = {}) => {
@@ -301,15 +301,13 @@ test('Home mobile seek bounds and Qobuz ownership fail closed without releasing 
   assert.equal(conflict.statusCode, 409);
   assert.deepEqual(conflict.body, {
     ok: false,
-    error: 'Home playback is owned by Qobuz Connect; release Qobuz before controlling Home playback',
-    code: 'HOME_PLAYBACK_OWNERSHIP_CONFLICT',
-    source: 'qobuz-connect',
+    error: 'Home playback control failed',
+    code: 'MOBILE_CONTROL_FAILED',
   });
   assert.deepEqual(calls, [{
     pathname: '/config/diagnostics/playback',
     options: { method: 'POST', body: { action: 'pause' } },
   }]);
-  assert.equal(calls.some(({ pathname }) => pathname.includes('release')), false);
 
   const repeatConflict = createResponse();
   await route(request({
@@ -319,9 +317,8 @@ test('Home mobile seek bounds and Qobuz ownership fail closed without releasing 
   assert.equal(repeatConflict.statusCode, 409);
   assert.deepEqual(repeatConflict.body, {
     ok: false,
-    error: 'Home playback is owned by Qobuz Connect; release Qobuz before controlling Home playback',
-    code: 'HOME_PLAYBACK_OWNERSHIP_CONFLICT',
-    source: 'qobuz-connect',
+    error: 'Home playback control failed',
+    code: 'MOBILE_CONTROL_FAILED',
   });
   assert.deepEqual(calls.at(-1), {
     pathname: '/config/diagnostics/playback',
@@ -336,15 +333,13 @@ test('Home mobile seek bounds and Qobuz ownership fail closed without releasing 
   assert.equal(consumeConflict.statusCode, 409);
   assert.deepEqual(consumeConflict.body, {
     ok: false,
-    error: 'Home playback is owned by Qobuz Connect; release Qobuz before controlling Home playback',
-    code: 'HOME_PLAYBACK_OWNERSHIP_CONFLICT',
-    source: 'qobuz-connect',
+    error: 'Home playback control failed',
+    code: 'MOBILE_CONTROL_FAILED',
   });
   assert.deepEqual(calls.at(-1), {
     pathname: '/config/diagnostics/playback',
     options: { method: 'POST', body: { action: 'consume', setTo: 'on' } },
   });
-  assert.equal(calls.some(({ pathname }) => pathname.includes('release')), false);
 });
 
 test('Home mobile repeat mode validates exact modes and preserves authoritative readback', async () => {

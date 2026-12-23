@@ -215,7 +215,6 @@ function nativeFieldIDs(incoming) {
  */
 export function registerNativeAdministratorConfigurationRoutes(app, {
   administratorAuthority = null,
-  qobuz = null,
   readConfig = null,
   writeConfig = null,
   runtimeProjectionOptions = {},
@@ -256,7 +255,7 @@ export function registerNativeAdministratorConfigurationRoutes(app, {
     lastfm: createLastfmPluginAdministration({statePaths:runtimeStatePaths()}),
     credentials: createPluginCredentialAdministration({statePaths:runtimeStatePaths()}),
   });
-  if(qobuz)registerConfigQobuzAccountRoutes(app,{...qobuz,authorize,routePrefix:'/v1/admin/configuration/master/plugins/qobuz'});
+  registerConfigQobuzAccountRoutes(app, { authorize, routePrefix: '/v1/admin/configuration/master/plugins/qobuz' });
 
   app.get('/v1/admin/configuration', async (req, res) => {
     if (!(await authorize(req, res))) return;

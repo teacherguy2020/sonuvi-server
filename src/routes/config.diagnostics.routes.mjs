@@ -283,7 +283,6 @@ export function registerConfigDiagnosticsRoutes(app, deps) {
     getYoutubeNowPlayingHint,
     getYoutubeQueueHint,
     getSourceAudio,
-    getQobuzNowPlaying,
     runMpc,
   } = deps;
   const configPath = runtimeStatePaths().configPath;
@@ -857,24 +856,6 @@ export function registerConfigDiagnosticsRoutes(app, deps) {
       const action = String(req.body?.action || '').trim().toLowerCase();
       const mpdHost = String(MPD_HOST || 'moode.local');
       const map = { play: 'play', pause: 'pause', toggle: 'toggle', next: 'next', prev: 'prev', previous: 'prev', stop: 'stop' };
-      const qobuzUnavailableActions = new Set([
-        'play', 'pause', 'toggle', 'toggle_play_pause', 'next', 'prev', 'previous', 'stop',
-        'seek', 'seekcur', 'seekpct', 'shuffle', 'shufflequeue', 'undoshuffle',
-        'repeat', 'repeat-mode', 'consume', 'crossfade',
-      ]);
-
-      if (qobuzUnavailableActions.has(action) && typeof getQobuzNowPlaying === 'function') {
-        let qobuz = null;
-        try { qobuz = await getQobuzNowPlaying(); } catch {}
-        if (qobuz?.active) {
-          return res.status(409).json({
-            ok: false,
-            unavailable: true,
-            source: 'qobuz-connect',
-            error: 'MPD playback controls are unavailable while Qobuz Connect owns playback',
-          });
-        }
-      }
 
       if (action === 'shuffle' || action === 'shufflequeue') {
         const { stdout: beforeStatus } = await executeMpc(['-h', mpdHost, 'status']);

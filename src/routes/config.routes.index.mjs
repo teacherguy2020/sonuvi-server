@@ -73,7 +73,6 @@ export function registerAllConfigRoutes(app, deps) {
     getYoutubeNowPlayingHint: deps.getYoutubeNowPlayingHint,
     getYoutubeQueueHint: deps.getYoutubeQueueHint,
     getSourceAudio: deps.getSourceAudio,
-    getQobuzNowPlaying: deps.getQobuzNowPlaying,
   });
 
   registerConfigRatingsStickerRoutes(app, {
@@ -145,21 +144,15 @@ export function registerAllConfigRoutes(app, deps) {
   registerConfigMoodeAudioInfoRoutes(app, {
     getMacMusicNowPlaying: deps.getMacMusicNowPlaying,
     requireTrackKey: deps.requireTrackKey,
-    getQobuzNowPlaying: deps.getQobuzNowPlaying,
     probeAlsaHardware: deps.probeAlsaHardware,
     getSourceAudio: deps.getSourceAudio,
     getActiveRadioStream: deps.getActiveRadioStream,
     getLiveRadioAudio: deps.getLiveRadioAudio,
   });
 
-  if (deps.controlPoint) {
-    registerConfigQobuzAccountRoutes(app, {
-      requireTrackKey: deps.requireTrackKey,
-      controlPoint: deps.controlPoint,
-      releaseQobuzConnect: deps.releaseQobuzConnect,
-      getQobuzNowPlaying: deps.getQobuzNowPlaying,
-    });
-  }
+  registerConfigQobuzAccountRoutes(app, {
+    requireTrackKey: deps.requireTrackKey,
+  });
 
   // compatibility no-op
   registerConfigRoutes(app, {

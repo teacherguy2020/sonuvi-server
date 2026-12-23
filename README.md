@@ -8,7 +8,9 @@
 
 Sonuvi Server is the shared catalog, metadata/artwork, music-delivery and playback-integration service within the Sonuvi ecosystem. It also hosts web controllers and displays, Queue Wizard/Vibe Radio, audio diagnostics, pairing/device management and physical jukebox integrations.
 
-It began as an enhancement layer for [moOde audio](https://moodeaudio.org/) and MPD. moOde remains a core playback engine, but PiBuZ, native Apple players and network renderers have their own playback and queue authorities. Server does not implement every native or external feature shown by Sonuvi clients.
+It began as an enhancement layer for [moOde audio](https://moodeaudio.org/) and MPD. moOde remains a core playback engine, while native Apple players and network renderers have their own playback and queue authorities. Server does not implement every native or external feature shown by Sonuvi clients.
+
+> **Qobuz deprecation (2026-12-23):** Qobuz API access was denied, so Server no longer offers Qobuz setup, observation, controls, or queue operations. Existing Qobuz settings and saved data are preserved on disk but inert.
 
 **Start with the [architecture](./docs/wiki-source/architecture.md) and [platform capability matrix](./docs/wiki-source/platform-capabilities.md).** Implemented, partial, experimental and planned capabilities are explicitly distinguished; source support is not a claim that every deployment has passed physical acceptance.
 
@@ -31,7 +33,6 @@ It began as an enhancement layer for [moOde audio](https://moodeaudio.org/) and 
 - Internet radio, podcasts, YouTube audio, and supported webstream playback.
 - Device-local playback/import surfaces in the native iOS app, including music on external storage; the approved device-owned canonical catalog and provider-merge model remain future architecture.
 - Apple Music integrations and sharing features in the native app.
-- Qobuz Connect observation, playback controls, and saved-queue capture and restoration through the Sonuvi Server and an enhanced PiBuZ receiver.
 
 Sources differ in authentication, catalog access, and playback support; not every source can play through every renderer.
 
@@ -52,7 +53,6 @@ Sonuvi separates **music selection** from **playback destination** wherever the 
 | Playback path | Role |
 | --- | --- |
 | **moOde / MPD** | Plays the local and network music library; Sonuvi adds controls, displays, and integrations. |
-| **Qobuz Connect / PiBuZ** | Plays Qobuz streams on the receiver while Sonuvi observes and controls the active session. |
 | **Listen on Device** | Plays supported audio sources directly on a compatible device. |
 | **UPnP / OpenHome** | Server UPnP session/control and DLNA media delivery; iOS direct OpenHome control of renderer/proxy-owned queues. Device interoperability varies. |
 | **Mac Music / AudioLaz** | External Mac-to-ALSA audio path; Server observes fresh state/artwork and holds MPD, but exposes no Mac transport controls. |
@@ -60,19 +60,6 @@ Sonuvi separates **music selection** from **playback destination** wherever the 
 
 **Sonuvi chooses the music. You choose the renderer.** This is the product direction, not a claim that every source-to-renderer combination already works.
 
-## Qobuz Connect
-
-Sonuvi Server integrates with a Sonuvi-enhanced [PiBuZ receiver](https://github.com/teacherguy2020/sonuvi-pibuz) to provide:
-
-- Live Qobuz Connect status, track metadata, queue, and playback position.
-- Play/pause, next/previous, seek, and queue-occurrence navigation.
-- Capture, browse, rename, and delete saved Qobuz Connect queues.
-- Restore a saved queue with ordered tracks, duplicate occurrences, and a selected start position.
-- Restricted Server-to-PiBuZ bridge operations, operation-status readback, and SSE connection-lifecycle improvements.
-
-The saved-queue workflow has been tested end to end on the development receiver, including native iPad playback. Exact receiver and deployment requirements are documented separately.
-
-**Qobuz Connect is not an independently authenticated Qobuz library.** Browsing personal Qobuz favorites, playlists, and catalog search as a native Sonuvi source remains under investigation and depends on appropriate API access and authorization.
 
 ## Architecture
 
@@ -141,7 +128,6 @@ See [Integrations](./docs/wiki-source/integrations.md) for ownership and control
 Active development and investigation include:
 
 - First-class library providers for streaming, local, and cloud music.
-- Independent Qobuz favorites, playlists, and catalog browsing, subject to Qobuz API authorization.
 - Unified music identities with multiple provider-specific source locations.
 - Mixed-source shelves and playlists, with source-aware playback resolution.
 - Broader renderer interoperability beyond the implemented Server UPnP and iOS direct OpenHome paths.
@@ -165,7 +151,6 @@ The editable documentation source is [`docs/wiki-source/`](./docs/wiki-source/RE
 
 ## Related projects
 
-- [Sonuvi-enhanced PiBuZ](https://github.com/teacherguy2020/sonuvi-pibuz)
 - [Seeburg Now Playing Pico](https://github.com/teacherguy2020/seeburg-nowplaying-pico)
 - [Shyvers Multiphone / Mabel](https://github.com/teacherguy2020/shyvers-multiphone-mabel)
 

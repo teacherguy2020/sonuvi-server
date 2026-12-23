@@ -25,7 +25,7 @@ test('advanced options migrate into plugin JSON and absent options cannot inheri
   assert.equal(plan.errors.length,0);
   assert.equal(plan.document.plugins.upnp.runtimeOptions.UPNP_GAPLESS_ENABLED,'1');
   const env=canonicalRuntimeEnvironment(plan.document,{UPNP_GAPLESS_ENABLED:'0',UPNP_HTTP_TIMEOUT_MS:'999',PIBUZ_HOST:'stale',LASTFM_API_KEY:'fixture'});
-  assert.equal(env.UPNP_GAPLESS_ENABLED,'1');assert.equal(env.UPNP_HTTP_TIMEOUT_MS,undefined);assert.equal(env.PIBUZ_HOST,'receiver.local');
+  assert.equal(env.UPNP_GAPLESS_ENABLED,'1');assert.equal(env.UPNP_HTTP_TIMEOUT_MS,undefined);assert.equal(env.PIBUZ_HOST,undefined);
   plan.document.plugins.upnp.runtimeOptions.LASTFM_API_KEY='not-allowed';
   assert.throws(()=>canonicalRuntimeEnvironment(plan.document,{}),{code:'configuration_invalid'});
 });

@@ -1,7 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
-import { isQobuzCurrentArtReference } from '../lib/qobuz-connect.mjs';
 import { requestedMacMusicCover } from '../lib/mac-music-now-playing.mjs';
 
 async function fetchMoodeCoverBytes(ref, deps) {
@@ -108,7 +107,6 @@ export function registerArtRoutes(app, deps) {
     fetchJson,
     fetchCurrentSong,
     fetchCurrentStatus,
-    getQobuzNowPlaying,
     getMacMusicNowPlaying,
     resolveBestArtForCurrentSong,
     normalizeArtKey,
@@ -137,9 +135,6 @@ export function registerArtRoutes(app, deps) {
 
   const resolveCurrentBestArt = async () => {
     try {
-      const qobuz = await getQobuzNowPlaying?.();
-      if (qobuz?.active && qobuz.artworkUrl) return qobuz.artworkUrl;
-      if (qobuz?.suppressMpdHistory) return '';
     } catch {}
 
     const song = await (typeof fetchCurrentSong === 'function'
@@ -235,15 +230,6 @@ export function registerArtRoutes(app, deps) {
       if (await serveMacMusicArt(req, res)) return;
       const v = String(req.query.v || '').trim();
       if (v) {
-        // Qobuz payloads use an opaque fingerprint on the mediated current-art
-        // URL so browsers repaint when albums change. Resolve that reference
-        // through the live source; never treat the public current-art URL as
-        // the image source itself (which would re-cache the first Qobuz cover).
-        if (isQobuzCurrentArtReference(v)) {
-          const best = await resolveCurrentBestArt();
-          if (!best) return res.status(404).end();
-          return await serveCachedOrResizedSquare(res, best, 640, artPath640ForKey, deps);
-        }
 
         const key = normalizeArtKey(v);
         if (!key) return res.status(404).end();
