@@ -378,6 +378,138 @@ function errorResponse(res, status, error, code = null) {
   });
 }
 
+function pageArgs(query = {}) {
+  const limit = Math.max(1, Math.min(MAX_PAGE_SIZE, Number(query.limit || 50) || 50));
+  const offset = Math.max(0, Number(query.offset || query.cursor || 0) || 0);
+  return { limit, offset };
+}
+
+function queuePageArgs(query = {}) {
+  const hasOffset = Object.prototype.hasOwnProperty.call(query || {}, 'offset');
+  const hasLimit = Object.prototype.hasOwnProperty.call(query || {}, 'limit');
+  if (!hasOffset && !hasLimit) {
+    return { paged: false, offset: 0, limit: null };
+  }
+
+  const offset = hasOffset ? Number(query.offset) : 0;
+  const limit = hasLimit ? Number(query.limit) : 50;
+  if (!Number.isSafeInteger(offset) || offset < 0 || offset > MAX_QUEUE_OFFSET) {
+    return { error: 'queue offset must be an integer from 0 through 1000000' };
+  }
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > MAX_PAGE_SIZE) {
+    return { error: `queue limit must be an integer from 1 through ${MAX_PAGE_SIZE}` };
+  }
+  return { paged: true, offset, limit };
+}
+
+function page(items, { limit, offset }) {
+  const rows = Array.isArray(items) ? items : [];
+  const result = rows.slice(offset, offset + limit);
+  return {
+    offset,
+    limit,
+    total: rows.length,
+    count: result.length,
+    nextCursor: offset + result.length < rows.length ? String(offset + result.length) : null,
+    items: result,
+  };
+}
+
+function decodeVideoCursor(value) {
+  const raw = text(value);
+  if (!raw) return 0;
+  try {
+    const parsed = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8'));
+    const offset = Number(parsed?.offset);
+    if (!Number.isInteger(offset) || offset < 0 || parsed?.version !== 1) return null;
+    return offset;
+  } catch {
+    return null;
+  }
+}
+
+function encodeVideoCursor(offset) {
+  return Buffer.from(JSON.stringify({ version: 1, offset }), 'utf8').toString('base64url');
+}
+
+function publicMobileVideo(item, baseUrl) {
+  const root = String(baseUrl || '').replace(/\/+$/, '');
+  const videoID = text(item?.videoID);
+  const playbackAvailable = Boolean(item?.playback?.available);
+  return {
+    videoID,
+    title: text(item?.title),
+    filename: text(item?.filename),
+    folderID: text(item?.folderID) || null,
+    folderName: text(item?.folderName) || null,
+    mimeType: text(item?.mimeType),
+    format: text(item?.format),
+    sizeBytes: Math.max(0, Number(item?.sizeBytes) || 0),
+    durationSec: Number.isFinite(Number(item?.durationSec)) ? Math.max(0, Number(item.durationSec)) : null,
+    modifiedAt: text(item?.modifiedAt) || null,
+    metadata: item?.metadata && typeof item.metadata === 'object' ? item.metadata : {},
+    thumbnailAvailable: Boolean(item?.thumbnailAvailable),
+    thumbnailURL: videoID ? `${root}/v1/mobile/catalog/videos/${encodeURIComponent(videoID)}/thumbnail` : null,
+    playback: {
+      available: playbackAvailable,
+      reason: text(item?.playback?.reason) || null,
+    },
+    mediaURL: playbackAvailable
+      ? `${root}/v1/mobile/catalog/videos/${encodeURIComponent(videoID)}/media`
+      : null,
+  };
+}
+
+function contentRelativePath(relativePath) {
+  const normalized = String(relativePath || '')
+    .split(path.sep)
+    .filter(Boolean)
+    .join('/');
+  const segments = normalized.split('/').filter(Boolean);
+
+  // The first component is the server-side library directory (currently
+  // `Ondesoft`). It is not part of the music content and must not be required
+  // to have the same name on a user-selected portable volume.
+  return segments.length > 1 ? segments.slice(1).join('/') : normalized;
+}
+
+function requestBaseUrl(req, configuredBaseUrl = '') {
+  const configured = text(configuredBaseUrl).replace(/\/+$/, '');
+  if (configured) return configured;
+  const protocol = text(req?.protocol) || 'http';
+  const host = text(req?.get?.('host') || req?.headers?.host) || 'localhost';
+  return `${protocol}://${host}`;
+}
+
+function requestDeviceId(body = {}) {
+  const value = text(body?.deviceId);
+  if (!value || value.length > 160 || !/^[A-Za-z0-9._:-]+$/.test(value)) return '';
+  return value;
+}
+
+function extensionIsSupported(filePath) {
+  return audioContentTypeForPath(filePath) !== 'application/octet-stream';
+}
+
+function pairingBaseUrl(req, configuredBaseUrl = '') {
+  const raw = text(configuredBaseUrl) || requestBaseUrl(req);
+  let parsed;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    throw new MobilePairingError(503, 'invalid_public_base_url', 'Mobile public base URL is invalid');
+  }
+  if (!['http:', 'https:'].includes(parsed.protocol)
+    || parsed.username
+    || parsed.password
+    || parsed.search
+    || parsed.hash
+    || !parsed.hostname) {
+    throw new MobilePairingError(503, 'invalid_public_base_url', 'Mobile public base URL is invalid');
+  }
+  const pathname = parsed.pathname.replace(/\/+$/, '');
+  return `${parsed.origin}${pathname}`;
+}
 
 export function registerMobileRoutes(app, deps = {}) {
   const sessionRegistry = deps.sessionRegistry;

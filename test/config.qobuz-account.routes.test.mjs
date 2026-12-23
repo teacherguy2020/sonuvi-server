@@ -21,3 +21,16 @@ test('legacy Qobuz account and release routes are authenticated 410 responses wi
   }
   assert.equal(authorized, 2);
 });
+
+test('legacy Qobuz account routes deny unauthenticated requests before returning the deprecation response', async () => {
+  const app = appFixture();
+  registerConfigQobuzAccountRoutes(app, {
+    authorize: async (_req, res) => { res.status(401).json({ ok: false, code: 'UNAUTHORIZED' }); return false; },
+  });
+  for (const key of ['/config/qobuz/account/status', 'POST /config/qobuz/session/release']) {
+    const res = response();
+    await app.routes.get(key)({}, res);
+    assert.equal(res.statusCode, 401);
+    assert.equal(res.body.code, 'UNAUTHORIZED');
+  }
+});
