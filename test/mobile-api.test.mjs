@@ -1854,7 +1854,15 @@ test('mobile now-playing follows the fresh Alexa current-track authority', async
   assert.equal(response.body.queueTrack, null);
   assert.equal(response.body.queueTotal, 3);
   assert.equal(response.body.rating, 4);
-  assert.match(response.body.artworkUrl, /\/v1\/mobile\/home\/artwork\/har_/);
+  assert.equal(response.body.source, 'alexa');
+  assert.ok(response.body.track);
+  assert.match(response.body.track.id, /^trk_[A-Za-z0-9_-]+$/);
+  assert.equal(response.body.artworkUrl, response.body.track.artworkUrl);
+  assert.equal(
+    response.body.artworkUrl,
+    `https://now-playing.tailnet.test/v1/mobile/artwork/${response.body.track.id}`,
+  );
+  assert.match(response.body.artworkUrl, /\/v1\/mobile\/artwork\/trk_[A-Za-z0-9_-]+$/);
   assert.doesNotMatch(JSON.stringify(response.body), /secret-alexa|SamsungMoode/);
 });
 

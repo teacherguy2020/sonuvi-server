@@ -10,8 +10,6 @@ Sonuvi Server is the shared catalog, metadata/artwork, music-delivery and playba
 
 It began as an enhancement layer for [moOde audio](https://moodeaudio.org/) and MPD. moOde remains a core playback engine, while native Apple players and network renderers have their own playback and queue authorities. Server does not implement every native or external feature shown by Sonuvi clients.
 
-> **Qobuz deprecation (2026-12-23):** Qobuz API access was denied, so Server no longer offers Qobuz setup, observation, controls, or queue operations. Existing Qobuz settings and saved data are preserved on disk but inert.
-
 **Start with the [architecture](./docs/wiki-source/architecture.md) and [platform capability matrix](./docs/wiki-source/platform-capabilities.md).** Implemented, partial, experimental and planned capabilities are explicitly distinguished; source support is not a claim that every deployment has passed physical acceptance.
 
 ![Sonuvi iOS app](./docs/images/readme-sonuvi-ios.png)
