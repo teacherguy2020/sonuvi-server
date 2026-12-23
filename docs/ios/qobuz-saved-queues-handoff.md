@@ -1,10 +1,14 @@
 # Qobuz Connect saved queues — native iOS handoff
 
+> **Qobuz/PiBuZ retired (2026-12-23).** Server no longer provides Qobuz/PiBuZ setup, discovery/status, playback observation/control, queue, artwork, or account features. Legacy settings and stored records are retained but inert. Any Qobuz/PiBuZ route, identifier, topology, or test mentioned below is historical evidence, not a supported offer. Generic UPnP/OpenHome remains supported independently.
+
+
 Last reviewed: 2026-10-19 America/Chicago
 
-## Live status
+## Historical status
 
-The Server/PiBuZ workflow is live and verified on the development receiver.
+The Server/PiBuZ workflow was verified on the development receiver before its
+2026-12-23 retirement and is no longer available.
 The permanent `Real Group 40th` record was preserved. A disposable 30-track
 record was loaded through the public mobile route and reached
 `authoritative_readback_verified`; the receiver then reported the first saved

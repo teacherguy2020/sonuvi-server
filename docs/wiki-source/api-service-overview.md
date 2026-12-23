@@ -1,5 +1,8 @@
 # api service overview
 
+> **Qobuz/PiBuZ retired (2026-12-23).** Server no longer provides Qobuz/PiBuZ setup, discovery/status, playback observation/control, queue, artwork, or account features. Legacy settings and stored records are retained but inert. Any Qobuz/PiBuZ route, identifier, topology, or test mentioned below is historical evidence, not a supported offer. Generic UPnP/OpenHome remains supported independently.
+
+
 ## Purpose
 
 This page introduces the API service layer in the `now-playing` system.
@@ -212,8 +215,8 @@ The current shared Server/iOS surface is the bearer family under
 
 - now-playing, next-up, Audio Info, catalog, artwork, playlists, and the
   Home moOde queue;
-- Qobuz Connect snapshot, queue, guarded transport, saved queues, and
-  explicit release/handoff;
+- retired Qobuz/PiBuZ compatibility responses; legacy settings and data remain
+  inert;
 - UPnP discovery, sanitized browse/search, renderer/session transport, and
   revision/session-generation-bound logical queues;
 - `GET /v1/mobile/local-source/manifest` for canonical-ID-to-local-byte

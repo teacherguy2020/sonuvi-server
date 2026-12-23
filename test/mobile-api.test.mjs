@@ -1854,7 +1854,15 @@ test('mobile now-playing follows the fresh Alexa current-track authority', async
   assert.equal(response.body.queueTrack, null);
   assert.equal(response.body.queueTotal, 3);
   assert.equal(response.body.rating, 4);
-  assert.match(response.body.artworkUrl, /\/v1\/mobile\/home\/artwork\/har_/);
+  assert.equal(response.body.source, 'alexa');
+  assert.ok(response.body.track);
+  assert.match(response.body.track.id, /^trk_[A-Za-z0-9_-]+$/);
+  assert.equal(response.body.artworkUrl, response.body.track.artworkUrl);
+  assert.equal(
+    response.body.artworkUrl,
+    `https://now-playing.tailnet.test/v1/mobile/artwork/${response.body.track.id}`,
+  );
+  assert.match(response.body.artworkUrl, /\/v1\/mobile\/artwork\/trk_[A-Za-z0-9_-]+$/);
   assert.doesNotMatch(JSON.stringify(response.body), /secret-alexa|SamsungMoode/);
 });
 
@@ -2719,4 +2727,54 @@ test('device inventory shows socket-observed metadata, ignores spoofed forwardin
   res=createResponse();await remove(request({headers,params:{deviceId:'browser-old'}}),res);assert.equal(res.statusCode,200);
   assert.equal(registry.accepts({deviceId:'browser-old',sid:target}),false);
   res=createResponse();await get(request({headers}),res);assert.equal(res.body.devices.some(x=>x.deviceId==='browser-old'),false);
+});
+
+test('generic library pagination remains available for albums, artists, genres, playlists, and tracks', async () => {
+  const tracks = [
+    ['Alpha Artist', 'Alpha Album', 'Shared', 'First'],
+    ['Bravo Artist', 'Bravo Album', 'Shared', 'Second'],
+    ['Charlie Artist', 'Charlie Album', 'Other', 'Third'],
+  ].map(([artist, album, genre, title], index) => ({
+    file: `USB/Library/${album}/${String(index + 1).padStart(2, '0')} - ${title}.flac`,
+    artist,
+    albumArtist: artist,
+    album,
+    title,
+    track: String(index + 1),
+    genre,
+    durationSec: 180 + index,
+    mbTrackId: `pagination-track-${index}`,
+    mbAlbumId: `pagination-album-${index}`,
+    mbArtistId: `pagination-artist-${index}`,
+  }));
+  const app = registerFixture({
+    getBrowseIndex: async () => ({ builtAt: '2026-12-23T00:00:00.000Z', tracks }),
+    getMobilePlaylists: async () => tracks.map((track, index) => ({
+      name: `Pagination ${index + 1}`,
+      files: [track.file],
+    })),
+  });
+  const headers = { authorization: `Bearer ${createMobileSessionToken({ secret: 'api-secret-for-test', deviceId: 'pagination-phone' })}` };
+  const cases = [
+    ['GET /v1/mobile/catalog/albums', {}, 3],
+    ['GET /v1/mobile/catalog/artists', {}, 3],
+    ['GET /v1/mobile/genres/:genre/albums', { genre: 'Shared' }, 2],
+    ['GET /v1/mobile/playlists', {}, 3],
+    ['GET /v1/mobile/search', {}, 3],
+  ];
+  for (const [routeKey, params, total] of cases) {
+    const res = createResponse();
+    await app.routes.get(routeKey)(request({
+      headers,
+      params,
+      query: { ...(routeKey.endsWith('/search') ? { q: 'artist' } : {}), offset: 1, limit: 1 },
+    }), res);
+    assert.equal(res.statusCode, 200, routeKey);
+    assert.equal(res.body.offset, 1, routeKey);
+    assert.equal(res.body.limit, 1, routeKey);
+    assert.equal(res.body.total, total, routeKey);
+    assert.equal(res.body.count, 1, routeKey);
+    assert.equal(res.body.nextCursor, total > 2 ? '2' : null, routeKey);
+    assert.equal(res.body.items.length, 1, routeKey);
+  }
 });

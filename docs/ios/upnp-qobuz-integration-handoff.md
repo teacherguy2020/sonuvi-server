@@ -1,5 +1,8 @@
 # Sonuvi Server → Native iOS UPnP / Qobuz Integration Handoff
 
+> **Qobuz/PiBuZ retired (2026-12-23).** Server no longer provides Qobuz/PiBuZ setup, discovery/status, playback observation/control, queue, artwork, or account features. Legacy settings and stored records are retained but inert. Any Qobuz/PiBuZ route, identifier, topology, or test mentioned below is historical evidence, not a supported offer. Generic UPnP/OpenHome remains supported independently.
+
+
 **Status:** Server-side reference for Codex; bearer mobile UPnP bridge, explicit confirmed renderer takeover, and source-independent approved-renderer transport control deployed; no native iOS changes included
 **Verified:** 2026-10-14, America/Chicago
 **Server:** Sonuvi on 10.0.0.4 (sonuvi.local), deployed at /opt/now-playing
@@ -723,7 +726,7 @@ The live inactive response was:
 
     {"ok":true,"active":false,"queue":null,"mutationExecuted":false}
 
-### 4.5 Qobuz Account status
+### 4.5 Historical Qobuz Account status
 
     GET /config/qobuz/account/status
 
@@ -933,7 +936,10 @@ This is authoritative only while the session is loaded, playing, or paused and
 still owns the renderer. A stopped, expired, or taken-over session must not
 leave a native UI believing it owns playback.
 
-### Qobuz Connect
+### Historical Qobuz Connect
+
+Do not use the following retired observation format as a current Server contract.
+
 
 The separate Qobuz observation returns:
 
@@ -1174,7 +1180,7 @@ Test local MPD, owned UPnP, Qobuz Connect observation, external UPnP
 observation, renderer unavailable, and unknown ownership. Verify controls and
 history behavior.
 
-### Stage 5: Qobuz
+### Historical Stage 5: Qobuz
 
 Only after a separate authentication/policy decision and mobile API review:
 verify Account status, browse provider-scoped containers, preserve provenance,

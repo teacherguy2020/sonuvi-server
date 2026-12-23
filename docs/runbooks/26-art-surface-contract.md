@@ -31,7 +31,12 @@ last-good behavior to remain in charge.
 The foreground and `bg_blur` paths must use the same logical source. Do not
 build a foreground URL from one payload field and a blur URL from another.
 This is especially important for radio: when an iTunes/Apple match is absent,
-the station logo remains the visible and blurred fallback.
+the station logo remains the visible and blurred fallback. For a radio payload
+with `radioLookupReason: "no-art"`, `NPArt` ignores malformed artwork fields
+(such as a doubled `https://`) and, when `file` is available, uses the
+same-origin `/art/radio-logo.jpg?file=...&v=20260924-radio-art2` endpoint for
+the foreground and as the blur source. This preserves station-specific cache
+identity while leaving verified song art and non-radio sources unchanged.
 
 Current-track display metadata follows the same surface contract: `displayArtist`
 is the display-safe, title-cased form of the source artist, while raw `artist`

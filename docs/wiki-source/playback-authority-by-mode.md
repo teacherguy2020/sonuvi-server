@@ -11,6 +11,9 @@ confidence: high
 
 # playback authority by mode
 
+> **Qobuz/PiBuZ retired (2026-12-23).** Server no longer provides Qobuz/PiBuZ setup, discovery/status, playback observation/control, queue, artwork, or account features. Legacy settings and stored records are retained but inert. Any Qobuz/PiBuZ route, identifier, topology, or test mentioned below is historical evidence, not a supported offer. Generic UPnP/OpenHome remains supported independently.
+
+
 ## Current multi-source authority map (2026-12-01)
 
 | Path | Playback and queue authority | Server's current role |
@@ -99,29 +102,13 @@ normal queue semantics:
 Only Echo-targeted Alexa playback should use Alexa remembered-track state,
 synthetic queue handling, or Alexa-specific display treatment.
 
-## Qobuz Connect authority overlay
+## Retired Qobuz/PiBuZ authority
 
-Qobuz Connect is a distinct remote playback owner, not an alternate MPD
-metadata label. The current Server contract normalizes PiBuZ state as
-`source: "qobuz-connect"`, `owner: "pibuz"`, and `output: "moode"`. A session
-being available or connected is not sufficient to call it active: transport
-control requires a fresh snapshot with confirmed-active ownership, an active
-receiver, and no stale state.
-
-The guarded bearer routes are:
-
-- `GET /v1/mobile/qobuz-connect` and `/queue` for the snapshot and ordered
-  remote queue;
-- `POST /v1/mobile/qobuz-connect/{play,resume,pause,next,previous,seek}` and
-  `/queue/jump` for the supported transport operations; and
-- `POST /v1/mobile/qobuz-connect/release` for the explicit handoff back to
-  Home moOde.
-
-Controls use current-track and opaque queue-fingerprint compare-and-swap
-fields where applicable, then perform read-after-write verification. The
-Server does not expose Qobuz credentials or claim to provide Qobuz catalog
-authentication. A Home queue mutation must release and confirm Qobuz
-ownership inactive before it starts competing MPD playback.
+Qobuz Connect and PiBuZ are not current playback owners in Server. The former
+`qobuz-connect` source, `pibuz` owner, mobile queue, transport, and release
+contracts were retired on 2026-12-23. Stored Qobuz metadata and settings are
+kept as inert legacy data; they must not block, redirect, or be used to infer
+Home or UPnP playback authority.
 
 ## Release and handoff are explicit transitions
 
@@ -129,9 +116,7 @@ ownership inactive before it starts competing MPD playback.
 | --- | --- | --- |
 | Home MPD → Home MPD | Use the applicable web or bearer Home contract | Read returned state; a UI optimistic hold is not command confirmation |
 | Echo-targeted Alexa → Home moOde | Only an explicit Home play/resume or immediate Home replacement action releases Alexa | Server posts the configured Alexa stop webhook, clears authoritative Alexa mode, enables ALSA output 0, and verifies MPD output readback before queue mutation or MPD play. A failed webhook/output leaves Home playback unstarted; overlapping requests share one release. |
-| Qobuz Connect → Home MPD | Explicit `POST /v1/mobile/qobuz-connect/release` before a Home action | Wait for confirmed release; receiver recovery/readiness is a separate result. Do not treat connected/available as fresh active ownership |
-| Qobuz Connect → Qobuz control | Use fresh Connect snapshot and applicable current-track/queue-fingerprint guards | Read-after-write verification; refresh on conflict instead of replaying stale queue intent |
-| MPD/other renderer owner → Sonuvi UPnP | Read preflight, then use the explicit confirmed takeover contract when permitted | Validate queue revision/session generation; Qobuz ownership is not silently taken over |
+| MPD/other renderer owner → Sonuvi UPnP | Read preflight, then use the explicit confirmed takeover contract when permitted | Validate queue revision/session generation; no other current owner is silently taken over |
 | Sonuvi UPnP → Home MPD | End the owned UPnP session through its contract before Home mutation | Refresh authoritative state; Home control reports `409 HOME_PLAYBACK_OWNERSHIP_CONFLICT` with source `upnp-sonuvi` while owned |
 | Home → This iPhone/iPad | Select native-device playback and its device queue | Server media authorization/metadata/history do not transfer device playback authority to MPD |
 
@@ -150,18 +135,16 @@ ALSA output, and confirms MPD output readback before Home playback or a
 replace-and-play queue mutation proceeds. If output synchronization fails
 after state clearing, the next explicit Home request retries output repair.
 
-For Qobuz-owned Home conflicts the same `409` code has source
-`qobuz-connect`. A failed observation is not evidence of release. UPnP startup
+UPnP startup
 uses bounded renderer URI/transport-readiness probes and session-generation
 checks; stale observations cannot establish ownership for a newer session.
 Probe fallbacks and duplicate-Play handling are implementation-specific, not
 an unconditional guarantee that every renderer reports readiness.
 
-See [Qobuz lifecycle and recovery](../runbooks/28-qobuz-connect-now-playing.md),
+See the [retired Qobuz/PiBuZ historical record](../runbooks/28-qobuz-connect-now-playing.md),
 [UPnP session/queue contract](upnp-control-point.md), and
-[current native controls](mobile-now-playing.md#home-transport-controls).
-Working PiBuZ Connect control is separate from the upmpdcli Qobuz MediaServer
-proof-of-concept; source discovery does not establish provider authentication.
+[current native controls](mobile-now-playing.md#home-transport-controls). Generic
+UPnP source discovery does not establish provider authentication.
 
 ## Mode 1: local file playback
 
@@ -343,7 +326,11 @@ Check:
 - UPnP-specific resolution logic
 - whether fallback to local-file truth is expected/succeeding
 
-### If Qobuz Connect
+### Historical Qobuz Connect record
+
+This retired checklist is retained only for historical evidence. Do not use it
+to configure or operate Server.
+
 Check:
 - the normalized snapshot's `ownershipState`, `receiverActive`, and `stale` fields
 - whether the requested control was allowed by the fresh-active guard

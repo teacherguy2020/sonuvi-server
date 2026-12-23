@@ -306,22 +306,6 @@ import { createRuntimeBrowseIndexProvider } from './src/lib/fresh-install-browse
 import { buildMobileCatalog } from './src/lib/mobile-track-identity.mjs';
 import { createSourceAudioProbe } from './src/lib/source-audio.mjs';
 import { createLiveRadioAudioProbe } from './src/lib/live-radio-audio.mjs';
-import {
-  buildQobuzNowPlayingPayload,
-  createQobuzConnectSource,
-  hasVerifiedMpdPlaybackEvidence,
-  qobuzConnectDefaults,
-} from './src/lib/qobuz-connect.mjs';
-import {
-  createPibuzQobuzAdapter,
-  pibuzQobuzDefaults,
-} from './src/lib/pibuz-qobuz.mjs';
-import { createPibuzQobuzControlAdapter } from './src/lib/pibuz-qobuz-control.mjs';
-import { createSavedQobuzQueueStore } from './src/lib/saved-qobuz-queues.mjs';
-import { createNamedQobuzQueueService } from './src/lib/named-qobuz-queue-service.mjs';
-import { createLocalPibuzBridgeClient } from './src/local-client.mjs';
-import { createSavedQueuePlayService } from './src/saved-queue-play-service.mjs';
-import { createQobuzConnectController } from './src/lib/qobuz-connect-control.mjs';
 import { createListeningHistoryStore } from './src/lib/listening-history.mjs';
 import { createLastfmScrobbler } from './src/lib/lastfm-scrobbler.mjs';
 import { loadProtectedLastfmEnvironment } from './src/lib/protected-runtime-secrets.mjs';
@@ -379,105 +363,11 @@ import { ABOUT_STATUS, createAboutResolver } from './src/services/about.service.
 const RUNTIME_CAPABILITIES = createRuntimeCapabilities();
 mainRuntimeCapabilities = RUNTIME_CAPABILITIES;
 
-const qobuzCacheConnect = createQobuzConnectSource({
-  metaUrl: String(
-    process.env.QOBUZ_META_URL
-      || `${String(MOODE_BASE_URL || '').replace(/\/+$/, '')}/command/renderer.php?cmd=get_qbzmeta`
-  ).trim(),
-  timeoutMs: process.env.QOBUZ_META_TIMEOUT_MS || qobuzConnectDefaults.metaTimeoutMs,
-  staleMs: process.env.QOBUZ_META_STALE_MS || qobuzConnectDefaults.staleMs,
-  capabilities: RUNTIME_CAPABILITIES,
-});
-
-// PiBuZ is the authoritative read-only source while the receiver owns an
-// active Qobuz Connect session. The existing moOde qbzmeta cache remains a
-// compatibility fallback only when PiBuZ cannot be reached; an explicit
-// inactive PiBuZ session must never be replaced by stale cache data.
-const pibuzQobuzReadOnly = createPibuzQobuzAdapter({
-  host: process.env.PIBUZ_HOST || MOODE_SSH_HOST,
-  port: process.env.PIBUZ_PORT || 8182,
-  timeoutMs: process.env.PIBUZ_TIMEOUT_MS || pibuzQobuzDefaults.timeoutMs,
-  staleMs: process.env.PIBUZ_STALE_MS || pibuzQobuzDefaults.staleMs,
-  capabilities: RUNTIME_CAPABILITIES,
-});
-
-const pibuzQobuz = createPibuzQobuzControlAdapter({
-  adapter: pibuzQobuzReadOnly,
-  capabilities: RUNTIME_CAPABILITIES,
-  timeoutMs: process.env.PIBUZ_CONTROL_TIMEOUT_MS || 1200,
-  verifyMs: process.env.PIBUZ_CONTROL_VERIFY_MS || 4000,
-  pollMs: process.env.PIBUZ_CONTROL_POLL_MS || 150,
-});
-
-const savedQobuzQueueStore = createSavedQobuzQueueStore({
-  directory: RUNTIME_STATE_PATHS.savedQobuzQueueDir,
-});
-const savedQobuzQueueService = createNamedQobuzQueueService({
-  store: savedQobuzQueueStore,
-  getQobuzSnapshot: (options) => pibuzQobuz.getSnapshot(options),
-});
-const savedQobuzBridge = createLocalPibuzBridgeClient({
-  capabilities: RUNTIME_CAPABILITIES,
-});
-const savedQobuzQueuePlayService = createSavedQueuePlayService({
-  savedQueueStore: savedQobuzQueueStore,
-  adapter: savedQobuzBridge,
-  getFreshQobuzOwnership: async () => {
-    const ownership = await savedQobuzBridge.getOwnership();
-    if (!ownership?.active) return { active: false };
-    return {
-      active: true,
-      ownershipState: 'confirmed-active',
-      receiverActive: true,
-      fresh: true,
-      sessionUuid: ownership.session_uuid,
-      queueVersion: ownership.queue_version,
-    };
-  },
-});
-
-const qobuzConnect = {
-  async get() {
-    const native = await pibuzQobuz.getNowPlaying();
-    if (native?.authoritative) return native;
-    return qobuzCacheConnect.get();
-  },
-  getQueue: () => pibuzQobuz.getQueue(),
-  getSnapshot: (options) => pibuzQobuz.getSnapshot(options),
-  fetchArtwork: (ref) => pibuzQobuz.fetchArtwork(ref),
-  getEventState: () => pibuzQobuz.getEventState(),
-};
-
-// The event stream is a bounded, read-only cache invalidation/observability
-// channel. Normal API reads still fetch the current PiBuZ snapshot, so an SSE
-// outage cannot make playback state appear fresher than it is.
-if (!RUNTIME_CAPABILITIES.rehearsal) pibuzQobuz.startEvents();
-
-let pibuzShutdownPromise = null;
+// Qobuz/PiBuZ support was retired on 2026-12-23.  Do not create an
+// adapter, probe a receiver, start an event stream, or touch persisted queue
+// data here: existing data remains on disk for compatibility only.
 let stopRuntimeForShutdown = async () => {};
-async function stopPibuzEventsForShutdown(signal) {
-  if (pibuzShutdownPromise) return pibuzShutdownPromise;
-  pibuzShutdownPromise = (async () => {
-    try {
-      await pibuzQobuz.stopEvents();
-    } catch (error) {
-      log.debug('[pibuz-qobuz] shutdown cleanup failed', {
-        signal,
-        error: error?.message || String(error),
-      });
-    }
-  })();
-  return pibuzShutdownPromise;
-}
-
-installRuntimeShutdown({ cleanup: signal => Promise.all([stopPibuzEventsForShutdown(signal), stopRuntimeForShutdown(signal)]) });
-
-const qobuzConnectController = createQobuzConnectController({
-  sshUser: MOODE_SSH_USER,
-  sshHost: MOODE_SSH_HOST,
-  runCommand: execFileP,
-  capabilities: RUNTIME_CAPABILITIES,
-});
+installRuntimeShutdown({ cleanup: signal => stopRuntimeForShutdown(signal) });
 
 // UPnP discovery/browsing and the separately gated single-track session layer.
 // The session layer still stops before live playback unless its authenticated
@@ -7044,15 +6934,7 @@ app.get('/now-playing', async (req, res) => {
   if (macMusic) return res.set('Cache-Control', 'no-store').json(macMusic.payload);
   const debug = req.query.debug === '1';
   const dlog = (...args) => { if (debug) log.debug(...args); };
-  let currentQobuzState = null;
-
   function serveCached(reason, errMsg = '') {
-    if (lastNowPlayingOk?.source === 'qobuz-connect' && !currentQobuzState?.active) {
-      return res.status(503).json({
-        error: 'now-playing unavailable',
-        ...(debug ? { reason, err: errMsg } : {}),
-      });
-    }
     if (lastNowPlayingOk?.source === 'upnp-sonuvi' && !upnpPlaybackSession?.hasActiveSession?.()) {
       return res.status(503).json({
         error: 'now-playing unavailable',
@@ -7356,34 +7238,6 @@ app.get('/now-playing', async (req, res) => {
   }
 
   try {
-    currentQobuzState = await qobuzConnect.get();
-    if (currentQobuzState.active) {
-      // MPD is still useful for the queue position and receiver volume, but
-      // Qobuz owns the visible track while its metadata session is active.
-      let qobuzSong = {};
-      let qobuzStatus = {};
-      try { qobuzSong = await fetchCurrentSong(); } catch {}
-      try { qobuzStatus = await fetchCurrentStatus(); } catch {}
-
-      const payload = buildQobuzNowPlayingPayload({
-        qobuz: currentQobuzState,
-        mpdSong: qobuzSong,
-        mpdStatus: qobuzStatus,
-        publicBaseUrl: PUBLIC_BASE_URL,
-      });
-      payload.aboutStatus = ABOUT_STATUS.NOT_REQUESTED;
-      lastNowPlayingOk = payload;
-      lastNowPlayingTs = Date.now();
-      return res.json(payload);
-    }
-    const qobuzOwnershipUnknown = currentQobuzState?.ownershipState === 'unknown';
-    if (currentQobuzState.suppressMpdHistory && !qobuzOwnershipUnknown) {
-      return res.status(503).json({
-        error: 'qobuz metadata unavailable',
-        ...(debug ? { reason: currentQobuzState.reason || 'transport-error' } : {}),
-      });
-    }
-
     let upnpNowPlaying = null;
     if (upnpPlaybackSession) {
       try { upnpNowPlaying = await upnpPlaybackSession.getNowPlaying(); } catch {}
@@ -7396,7 +7250,7 @@ app.get('/now-playing', async (req, res) => {
         // Keep the source-specific artwork identity in the canonical display
         // field. Clients proxy this through /art/current.jpg?v=..., so using
         // only the generic current-art URL here can re-key the request to an
-        // older Qobuz/MPD cache entry after an UPnP track transition.
+        // older provider cache entry after an UPnP track transition.
         upnpNowPlaying.displayArtUrl = rawArtUrl;
       }
       delete upnpNowPlaying.artworkSourceUrl;
@@ -7412,36 +7266,15 @@ app.get('/now-playing', async (req, res) => {
     try {
       songSnapshot = await fetchCurrentSongSnapshot();
     } catch (e) {
-      if (qobuzOwnershipUnknown) {
-        return res.status(503).json({
-          error: 'playback ownership unknown',
-          ...(debug ? { reason: 'mpd-evidence-unavailable' } : {}),
-        });
-      }
       return serveCached('mpd_currentsong_failed', e?.message || String(e));
     }
 
     try {
       statusRaw = await fetchCurrentStatus();
     } catch (e) {
-      if (qobuzOwnershipUnknown) {
-        return res.status(503).json({
-          error: 'playback ownership unknown',
-          ...(debug ? { reason: 'mpd-evidence-unavailable' } : {}),
-        });
-      }
       return serveCached('status_failed', e?.message || String(e));
     }
 
-    if (qobuzOwnershipUnknown && !hasVerifiedMpdPlaybackEvidence({
-      state: moodeValByKey(statusRaw, 'state'),
-      file: songSnapshot?.song?.file,
-    })) {
-      return res.status(503).json({
-        error: 'playback ownership unknown',
-        ...(debug ? { reason: 'mpd-playback-not-confirmed' } : {}),
-      });
-    }
 
     const status = normalizeMoodeStatus(statusRaw);
     if (!songSnapshot.hasCurrentSong) {
@@ -8967,16 +8800,8 @@ app.get('/next-up', async (req, res) => {
 // ------------------------------
 
 async function resolveBestArtForCurrentSong(song, statusRaw) {
-  const qobuz = await qobuzConnect.get().catch(() => null);
-  if (qobuz?.active && qobuz.artworkUrl) return qobuz.artworkUrl;
-  if (qobuz?.suppressMpdHistory && qobuz?.ownershipState !== 'unknown') return '';
-
   const file = String(song?.file || '').trim();
   if (!file) return '';
-  if (qobuz?.ownershipState === 'unknown' && !hasVerifiedMpdPlaybackEvidence({
-    state: moodeValByKey(statusRaw, 'state'),
-    file,
-  })) return '';
 
   const stream = isStreamPath(file);
   const airplay =
@@ -9141,15 +8966,6 @@ registerArtRoutes(app, {
   fetchJson,
   fetchCurrentSong,
   fetchCurrentStatus,
-  getQobuzNowPlaying: async () => {
-    const state = await qobuzConnect.get();
-    // The art resolver may fall back to independently verified MPD playback
-    // while ownership is unknown; other consumers retain fail-closed history
-    // and release semantics through the original state.
-    return state?.ownershipState === 'unknown'
-      ? { ...state, suppressMpdHistory: false }
-      : state;
-  },
   resolveBestArtForCurrentSong,
   normalizeArtKey,
   updateArtCacheIfNeeded,
@@ -9283,13 +9099,6 @@ registerMobileRoutes(app, {
       json: await response.json().catch(() => ({})),
     };
   },
-  getPibuzQobuzSnapshot: (options) => pibuzQobuz.getSnapshot(options),
-  controlPibuzQobuz: (action, options) => pibuzQobuz.control(action, options),
-  getQobuzNowPlaying: () => qobuzConnect.get(),
-  releaseQobuzConnect: () => qobuzConnectController.release(),
-  fetchPibuzQobuzArtwork: (artworkRef) => pibuzQobuz.fetchArtwork(artworkRef),
-  savedQobuzQueueService,
-  savedQobuzQueuePlayService,
   fetchControllerRequest: createMobileControllerBridge({ port: Number(PORT || 3101) }),
   fetchInternalRequest: async (pathname, options = {}) => {
     const routePath = String(pathname || '').startsWith('/') ? String(pathname) : `/${String(pathname || '')}`;
@@ -9432,7 +9241,6 @@ registerMobileRoutes(app, {
 });
 
 registerNativeAdministratorConfigurationRoutes(app, {
-  qobuz:{controlPoint:upnpControlPoint,getQobuzNowPlaying:()=>qobuzConnect.get(),releaseQobuzConnect:()=>qobuzConnectController.release()},
   administratorAuthority: firstAdministratorAuthority,
   readConfig: async () => readEffectiveRuntimeConfig(RUNTIME_CONFIG_PATH),
   writeConfig: async (value) => writeNativeRuntimeConfig(value),
@@ -9547,7 +9355,6 @@ async function readUpnpMpdSnapshot() {
 upnpPlaybackSession = createUpnpPlaybackSessionManager({
   controlPoint: upnpControlPoint,
   readMpdSnapshot: readUpnpMpdSnapshot,
-  getQobuzState: () => qobuzConnect.get(),
   stopMpd: async () => {
     const raw = await mpdQueryRaw('stop');
     if (!raw || mpdHasACK(raw)) throw new Error('MPD rejected the explicit UPnP takeover stop');
@@ -9663,16 +9470,6 @@ async function listeningHistoryTick() {
   if (listeningHistoryBusy) return;
   listeningHistoryBusy = true;
   try {
-    const qobuz = await qobuzConnect.get();
-    const qobuzOwnershipUnknown = qobuz?.ownershipState === 'unknown';
-    if (qobuz.suppressMpdHistory && !qobuzOwnershipUnknown) {
-      // Qobuz owns the audible session. Clear any MPD event that was left
-      // selected when qbzevent.sh stopped MPD, so it cannot qualify or
-      // scrobble while Qobuz is active (or while its transport is stale).
-      await listeningHistory.observe({ song: { file: '' } });
-      return;
-    }
-
     if (upnpPlaybackSession?.shouldSuppressMpdHistory?.()) {
       // upmpdcli feeds the selected network resource through MPD internally.
       // Do not let the ordinary MPD observer create a second Sonuvi history
@@ -9690,16 +9487,6 @@ async function listeningHistoryTick() {
     const status = parseMpdKeyVals(statusRaw);
     const song = parseMpdFirstBlock(songRaw);
     const file = String(song.file || '').trim();
-    if (qobuzOwnershipUnknown && !hasVerifiedMpdPlaybackEvidence({
-      state: status.state,
-      file,
-    })) {
-      // An MPD stopped/paused state is not proof that Qobuz released the
-      // receiver. Keep history neutral until MPD independently demonstrates
-      // that ordinary playback has resumed.
-      await listeningHistory.observe({ song: { file: '' } });
-      return;
-    }
     const canonicalTrack = await canonicalMobileTrackForFile(file);
     const localFile = !!file && !!mpdFileToLocalPath(file);
     const eligible = localFile
@@ -9775,8 +9562,6 @@ const configRouteHandles = registerAllConfigRoutes(app, {
   getMacMusicNowPlaying: currentMacMusic,
   getActiveRadioStream,
   getLiveRadioAudio: liveRadioAudioProbe.get,
-  getQobuzNowPlaying: () => qobuzConnect.get(),
-  releaseQobuzConnect: () => qobuzConnectController.release(),
   controlPoint: upnpControlPoint,
 });
 

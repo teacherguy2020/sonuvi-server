@@ -867,7 +867,7 @@
   </div>
 
   <script src="/scripts/client-preferences.js?v=20260922-preferences2"></script>
-  <script src="/scripts/now-playing-art.js?v=20261014-upnp-motion2"></script>
+  <script src="/scripts/now-playing-art.js?v=20261219-radio-logo"></script>
   <script src="/scripts/about-card.js?v=20261002-about3"></script>
   <script>
 (() => {
@@ -1553,7 +1553,6 @@
   let npCurrentIsRadio = false;
   let npCurrentRadioFile = "";
   let npCurrentRadioFavorite = false;
-  let npQobuzActive = false;
   let npMotionReqToken = 0;
   let npLastAlexaArtFile = "";
   let npRadioGridCache = { ts: 0, html: "" };
@@ -1710,9 +1709,6 @@
       const album = decodeHtmlEntities(String((j == null ? void 0 : j.album) || "")).trim();
       const file = String((j == null ? void 0 : j.file) || "").trim();
       const st = String((j == null ? void 0 : j.state) || "").toLowerCase();
-      npQobuzActive = String((j == null ? void 0 : j.source) || "").toLowerCase() === "qobuz-connect"
-        || (j == null ? void 0 : j.isQobuz) === true
-        || (j == null ? void 0 : j.qobuzConnect) === true;
       const hasTrack = !!(title || artist || file);
       let dispArtist = decodeHtmlEntities(String((j == null ? void 0 : j.displayArtist) || artist || "")).trim();
       let dispTitle = decodeHtmlEntities(String((j == null ? void 0 : j.displayTitle) || title || "")).trim();
@@ -1965,15 +1961,12 @@
       document.querySelectorAll("#npCtrls .ctl[data-np-act]").forEach((b) => {
         const act = String(b.getAttribute("data-np-act") || "").toLowerCase();
         const upnpUnsupported = ["shuffle", "repeat", "seek"].includes(act);
-        const allow = !npQobuzActive
-          && (!isAlexaMode || ["shuffle", "toggle", "play", "pause", "next"].includes(act))
+        const allow = (!isAlexaMode || ["shuffle", "toggle", "play", "pause", "next"].includes(act))
           && (!upnpControlsActive || !upnpUnsupported);
         b.disabled = !allow;
         b.style.opacity = allow ? "" : "0.35";
         b.style.pointerEvents = allow ? "" : "none";
-        if (npQobuzActive) b.title = "Unavailable while Qobuz Connect owns playback";
-        else if (upnpControlsActive && upnpUnsupported) b.title = "Not supported for the Sonuvi UPnP queue";
-        else if (b.title === "Unavailable while Qobuz Connect owns playback") b.title = b.getAttribute("aria-label") || "";
+        if (upnpControlsActive && upnpUnsupported) b.title = "Not supported for the Sonuvi UPnP queue";
       });
     } catch {
     }
@@ -3056,7 +3049,7 @@
     }
   }
   async function sendPlaybackDirect(action) {
-    if (globalThis.SonuviControllerWeb || npQobuzActive) return false;
+    if (globalThis.SonuviControllerWeb) return false;
     const a = String(action || "").toLowerCase();
     const map = { prev: "previous", previous: "previous", next: "next", play: "play", pause: "pause", toggle: "toggle_play_pause", stop: "stop" };
     const cmd = map[a];
@@ -4313,7 +4306,6 @@
         if (IS_KIOSK_1280) {
           return;
         }
-        if (npQobuzActive) return;
         try {
           await sendPlayback("toggle");
         } catch {

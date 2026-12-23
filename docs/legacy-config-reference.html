@@ -3,7 +3,7 @@
 <head>
   <script src="/__controller/config.js"></script>
   <script src="scripts/controller-browser-auth.js"></script>
-  <script src="scripts/now-playing-art.js?v=20261028-https1"></script>
+  <script src="scripts/now-playing-art.js?v=20261219-radio-logo"></script>
   <script src="scripts/runtime-auth.js?v=20261024-h2"></script>
   <script src="scripts/config-editable.js?v=20261028-config1"></script>
   <meta charset="utf-8" />
@@ -313,73 +313,6 @@
                   </div>
                 </div>
 
-                <div class="cfgCard gateCard" id="qobuzAccountSection">
-                  <h3>Qobuz Account</h3>
-                  <div class="cfgHint">Connect your Qobuz account to browse albums, favorites, and playlists through Sonuvi Music Sources.</div>
-                  <div class="cfgHint" id="qobuzAccountStatus" role="status" aria-live="polite" style="margin-top:8px;">Status: checking…</div>
-                  <div class="cfgHint" id="qobuzAccountReason" style="margin-top:6px;"></div>
-                  <div class="cfgHint" id="qobuzAccountMediaServer" style="margin-top:6px;"></div>
-                  <div class="cfgHint" id="qobuzSessionStatus" role="status" aria-live="polite" style="margin-top:8px;">Qobuz Connect session: not checked</div>
-                  <div class="cfgActions" style="margin-top:8px;">
-                    <button class="btn btnPrimary" id="qobuzAccountConnectBtn" type="button" disabled title="Qobuz account authorization is not available yet.">Connect Qobuz</button>
-                    <button class="btn" id="qobuzAccountRefreshBtn" type="button">Refresh status</button>
-                    <button class="btn" id="qobuzSessionReleaseBtn" type="button" disabled title="Enter the Track Key to release the Qobuz renderer session.">Release Qobuz session</button>
-                  </div>
-                  <div class="cfgHint" style="margin-top:8px;">Release stops the current Qobuz Connect renderer session and returns ownership to Sonuvi/MPD. It does not sign out the Qobuz account.</div>
-                  <div class="cfgHint" style="margin-top:8px;">Account linking is intentionally unavailable until Sonuvi has an approved authorization mechanism. Do not enter a Qobuz password or token here.</div>
-                </div>
-
-                <div class="cfgCard gateCard">
-                  <h3>Radio Artwork</h3>
-                  <div class="cfgField"><label><input id="featureRadio" type="checkbox" /> Enabled</label></div>
-                  <div class="cfgHint">Enable radio per-track artwork behavior in now-playing flows.</div>
-                </div>
-
-                <div class="cfgCard gateCard" id="displayTakeoverCard">
-                  <h3>moOde Display Enhancement</h3>
-                  <div class="cfgField"><label><input id="featureMoodeDisplayTakeover" type="checkbox" /> Enable Sonuvi display enhancement on moOde</label></div>
-                  <div class="cfgHint">When enabled, Peppy/Player display tools are available and can set moOde target URL to this server.</div>
-                  <div class="cfgHint" id="displayTakeoverTargetHint" style="margin-top:6px;"></div>
-                  <details class="cfgHint" id="moodeDisplaySetupHelp" style="margin-top:8px;">
-                    <summary><strong>moOde target, wake, and LED setup</strong></summary>
-                    <div style="margin-top:8px;">
-                      <ol style="margin:0 0 0 20px;padding:0;">
-                        <li>In moOde, open <strong>Configure → Peripherals → Local Display</strong>.</li>
-                        <li>Set <strong>Web UI target URL</strong> to <code id="moodeDisplayTargetValue">https://sonuvi.local/display.html?mode=index&amp;kiosk=1</code>. Use HTTPS and leave the URL portless; do not use <code>:8101</code>.</li>
-                        <li>Apply the matching Sonuvi maintenance bundle on the moOde box to <code>/var/www/daemon/worker.php</code>, <code>/var/www/daemon/watchdog.sh</code>, and <code>/usr/local/bin/rgb_moode_service.py</code>. The first two control wake/blanking; the RGB service drives the Mills LED state.</li>
-                        <li>If the server or target URL changed, re-pair the moOde display/LED session before testing Mills. Its authenticated curl grant is kept root-only on the player.</li>
-                      </ol>
-                      <div style="margin-top:8px;">Settings can verify the browser target, but it does not replace moOde daemon files or copy private pairing credentials. Use the version-bound patch and staging procedure documented with the moOde maintenance files.</div>
-                    </div>
-                  </details>
-                </div>
-
-                <div class="cfgCard gateCard" id="idleDisplayBrandingCard">
-                  <h3>Idle Display Branding</h3>
-                  <div class="cfgField">
-                    <label for="idleBrandLine">Brand line</label>
-                    <input id="idleBrandLine" type="text" maxlength="80" placeholder="Clem’s Place" />
-                  </div>
-                  <div class="cfgField">
-                    <label for="idleMessageLine">Message line</label>
-                    <input id="idleMessageLine" type="text" maxlength="120" placeholder="The record room is quiet" />
-                  </div>
-                  <div class="cfgHint">Shown on the physical player display when playback is stopped and the queue is empty. Leave either field blank to use its default.</div>
-                </div>
-
-                <div class="cfgCard gateCard" id="sonuviLastfmCard">
-                  <h3>Sonuvi Last.fm scrobbling</h3>
-                  <div class="cfgHint">Last.fm credentials and account authorization are operator-managed on this deployment. This page can check configuration status, but cannot replace credentials or complete authorization. A configured session is not proof of an accepted scrobble.</div>
-                  <div class="cfgField"><label for="sonuviLastfmApiKey">Sonuvi API key</label><input id="sonuviLastfmApiKey" type="password" placeholder="Enter Sonuvi Last.fm API key" autocomplete="new-password" /></div>
-                  <div class="cfgField"><label for="sonuviLastfmApiSecret">Sonuvi API secret</label><input id="sonuviLastfmApiSecret" type="password" placeholder="Enter Sonuvi Last.fm API secret" autocomplete="new-password" /></div>
-                  <div class="cfgHint" id="sonuviLastfmStatus" style="margin-top:8px;">Status: checking…</div>
-                  <div class="cfgActions" style="margin-top:8px;">
-                    <button class="btn" id="sonuviLastfmSaveBtn" type="button" disabled title="Operator-managed">Save credentials (operator-managed)</button>
-                    <button class="btn" id="sonuviLastfmAuthorizeBtn" type="button" disabled title="Operator-managed">Authorize (operator-managed)</button>
-                    <button class="btn" id="sonuviLastfmCompleteBtn" type="button" disabled title="Operator-managed">Complete authorization (operator-managed)</button>
-                    <button class="btn" id="sonuviLastfmRefreshBtn" type="button">Refresh</button>
-                  </div>
-                </div>
 
                 <div class="cfgCard gateCard" id="lastfmCard">
                   <h3>Last.fm (Vibe metadata)</h3>
@@ -1104,91 +1037,6 @@ async function refreshSonuviLastfmStatus(){
   } catch (e) { if (el) el.textContent = `Status: ${String(e?.message || e)}`; }
 }
 
-async function refreshQobuzAccountStatus(){
-  const statusEl = document.getElementById('qobuzAccountStatus');
-  const reasonEl = document.getElementById('qobuzAccountReason');
-  const mediaServerEl = document.getElementById('qobuzAccountMediaServer');
-  const connectEl = document.getElementById('qobuzAccountConnectBtn');
-  const releaseEl = document.getElementById('qobuzSessionReleaseBtn');
-  if (statusEl) statusEl.textContent = 'Status: checking…';
-  if (reasonEl) reasonEl.textContent = '';
-  if (mediaServerEl) mediaServerEl.textContent = '';
-  if (connectEl) {
-    connectEl.disabled = true;
-    connectEl.title = 'Qobuz account authorization is not available yet.';
-  }
-  if (releaseEl) {
-    releaseEl.disabled = !getTrackKey();
-    releaseEl.title = getTrackKey()
-      ? 'Stop and release the current Qobuz Connect renderer session.'
-      : 'Enter the Track Key to release the Qobuz renderer session.';
-  }
-  if (!getTrackKey()) {
-    if (statusEl) statusEl.textContent = 'Status: Track Key required';
-    if (reasonEl) reasonEl.textContent = 'Enter or load the Track Key above, then refresh this status.';
-    return;
-  }
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 10000);
-  try {
-    const r = await fetch(`${API_BASE}/config/qobuz/account/status`, {
-      headers: { 'x-track-key': getTrackKey() },
-      cache: 'no-store',
-      signal: controller.signal,
-    });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok || !j?.ok) throw new Error('status endpoint unavailable');
-    const labels = {
-      not_connected: 'Not connected',
-      connection_unavailable: 'Connection unavailable',
-      connected: 'Connected',
-      session_expired: 'Session expired',
-      configuration_error: 'Configuration error',
-    };
-    const state = String(j.state || '').trim().toLowerCase();
-    if (statusEl) statusEl.textContent = `Status: ${labels[state] || 'Not verified'}`;
-    if (reasonEl) reasonEl.textContent = String(j.reason || 'Qobuz account status is not verified.');
-    const server = j.mediaServer || {};
-    if (mediaServerEl) mediaServerEl.textContent = server.discovered
-      ? `MediaServer: ${String(server.friendlyName || 'Qobuz MediaServer')} · ContentDirectory advertised`
-      : 'MediaServer: not discovered';
-  } catch {
-    if (statusEl) statusEl.textContent = 'Status: unavailable';
-    if (reasonEl) reasonEl.textContent = 'Sonuvi could not verify Qobuz account status right now.';
-    if (mediaServerEl) mediaServerEl.textContent = '';
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-async function releaseQobuzSession(){
-  const key = getTrackKey();
-  const statusEl = document.getElementById('qobuzSessionStatus');
-  const btn = document.getElementById('qobuzSessionReleaseBtn');
-  if (!key) {
-    if (statusEl) statusEl.textContent = 'Qobuz Connect session: Track Key required';
-    return;
-  }
-  if (!window.confirm('Stop and release the current Qobuz Connect renderer session?')) return;
-
-  if (btn) btn.disabled = true;
-  if (statusEl) statusEl.textContent = 'Qobuz Connect session: releasing…';
-  try {
-    const r = await fetch(`${API_BASE}/config/qobuz/session/release`, {
-      method: 'POST',
-      headers: { 'x-track-key': key },
-      cache: 'no-store',
-    });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok || !j?.ok) throw new Error(j?.error || `HTTP ${r.status}`);
-    if (statusEl) statusEl.textContent = 'Qobuz Connect session: released; Sonuvi can take ownership.';
-    await refreshQobuzAccountStatus();
-  } catch (e) {
-    if (statusEl) statusEl.textContent = `Qobuz Connect session: ${String(e?.message || e)}`;
-  } finally {
-    if (btn) btn.disabled = !getTrackKey();
-  }
-}
 
 function managedLastfmNotice(){ log('Last.fm credentials and account authorization are operator-managed; no changes submitted.'); }
 async function saveSonuviLastfmCredentials(){ managedLastfmNotice(); }
@@ -1379,7 +1227,6 @@ async function loadCfg(){
   document.getElementById('idleMessageLine').value = String(c.display?.idleMessageLine || full.display?.idleMessageLine || 'The record room is quiet');
   syncRatingsCardVisibility();
   refreshSonuviLastfmStatus().catch(() => {});
-  refreshQobuzAccountStatus().catch(() => {});
   const lastfmKey = '';
   const lastfmUsername = String(full.lastfm?.username || '');
   document.getElementById('featureLastfm').checked = !!(c.features?.lastfm ?? lastfmKey);
@@ -2136,8 +1983,6 @@ document.getElementById('sonuviLastfmSaveBtn')?.addEventListener('click', () => 
 document.getElementById('sonuviLastfmAuthorizeBtn')?.addEventListener('click', () => startSonuviLastfmAuthorization().catch(e => log(String(e))));
 document.getElementById('sonuviLastfmCompleteBtn')?.addEventListener('click', () => completeSonuviLastfmAuthorization().catch(e => log(String(e))));
 document.getElementById('sonuviLastfmRefreshBtn')?.addEventListener('click', () => refreshSonuviLastfmStatus().catch(e => log(String(e))));
-document.getElementById('qobuzAccountRefreshBtn')?.addEventListener('click', () => refreshQobuzAccountStatus().catch(() => {}));
-document.getElementById('qobuzSessionReleaseBtn')?.addEventListener('click', () => releaseQobuzSession().catch((e) => log(String(e))));
 // derivePathsBtn removed; auto-derive runs on input/change.
 document.getElementById('moodeSshHost')?.addEventListener('input', () => { refreshSshSetupHelp(); resetMoodeVerificationPill(); });
 document.getElementById('moodeSshUser')?.addEventListener('input', refreshSshSetupHelp);

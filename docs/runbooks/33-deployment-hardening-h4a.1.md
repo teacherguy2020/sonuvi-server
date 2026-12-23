@@ -1,5 +1,8 @@
 # Deployment Hardening H4A.1 — Target Compatibility and Non-Activating Staging Plan
 
+> **Qobuz/PiBuZ retired (2026-12-23).** Server no longer provides Qobuz/PiBuZ setup, discovery/status, playback observation/control, queue, artwork, or account features. Legacy settings and stored records are retained but inert. Any Qobuz/PiBuZ route, identifier, topology, or test mentioned below is historical evidence, not a supported offer. Generic UPnP/OpenHome remains supported independently.
+
+
 > Historical staging design. Current source/operations: [Sonuvi Server operations](sonuvi-server-operations.md). Host-specific migration transport is intentionally not published.
 
 **Status:** engineering and read-only Pi5 analysis only. This document does

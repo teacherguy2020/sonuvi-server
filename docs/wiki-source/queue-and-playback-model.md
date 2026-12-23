@@ -11,6 +11,9 @@ confidence: high
 
 # queue and playback model
 
+> **Qobuz/PiBuZ retired (2026-12-23).** Server no longer provides Qobuz/PiBuZ setup, discovery/status, playback observation/control, queue, artwork, or account features. Legacy settings and stored records are retained but inert. Any Qobuz/PiBuZ route, identifier, topology, or test mentioned below is historical evidence, not a supported offer. Generic UPnP/OpenHome remains supported independently.
+
+
 ## Purpose
 
 This page establishes the current conceptual model for playback and queue behavior in the `now-playing` system.
@@ -175,10 +178,10 @@ After the action, now-playing/controller/display surfaces reflect the updated pl
 | --- | --- | --- | --- |
 | Home moOde (including Alexa local/theater requests) | Server-mediated MPD queue | moOde/MPD | Supported Home contracts; Alexa is the request origin, not a second queue |
 | Echo-targeted Alexa | Server/skill queue coordination and remembered-track state | Echo AudioPlayer consumes the skill-provided stream | Do not equate the coordination queue with the physical audio output or apply local/theater display rules |
-| Qobuz Connect | PiBuZ remote queue | PiBuZ/Qobuz Connect receiver | Read through the versioned mobile snapshot; guarded controls use fresh ownership, current-track/queue CAS fields, and read-after-write verification |
+| Qobuz/PiBuZ (retired) | Legacy stored records only | None | Retained inertly; no Server queue, snapshot, or control contract |
 | UPnP | Sonuvi process-local logical queue | Selected UPnP renderer/session | Queue revision and renderer/session generation are required; renderer MPD queue and resource URLs are not client contracts |
 | This iPhone/iPad | Native device queue for current playback surfaces | Native player for authorized local/server media | Device queue actions stay device-local; Server history events and existing opaque `MobileTrack` identities remain shared contracts |
-| Saved Qobuz queue | Server-owned ordered occurrences | Played later through the Qobuz Connect target | Capture requires stable confirmed ownership; play uses explicit confirmation and typed operation status |
+| Saved Qobuz queue (retired) | Legacy stored occurrences | None | Preserved as historical data; capture, restore, and play are unavailable |
 
 This matrix separates queue ownership from playback authority. A controller
 can display a queue without owning the renderer, and an integration such as
@@ -188,7 +191,7 @@ Alexa can originate a request without becoming the queue authority.
 
 A queue snapshot is not permission to take over its output. Follow the
 [release/handoff table](playback-authority-by-mode.md#release-and-handoff-are-explicit-transitions)
-before crossing MPD, Qobuz or Server UPnP ownership.
+before crossing MPD or Server UPnP ownership.
 For **This iPhone/iPad**, the device owns playback order/state; Server catalog
 IDs and authorized media bytes do not make the Home MPD queue authoritative.
 Native UPnP also differs from the Server's logical UPnP queue/session.

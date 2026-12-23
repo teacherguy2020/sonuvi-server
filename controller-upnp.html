@@ -444,7 +444,6 @@
 
       function browseErrorMessage(error) {
         const code = String(error?.code || '').trim();
-        if (code === 'QOBUZ_AUTH_REQUIRED') return 'Qobuz account authorization is required before this catalog can be browsed.';
         if (code === 'UPNP_TIMEOUT' || code === 'UPNP_REQUEST_TIMEOUT') return 'The media server did not respond before Sonuvi’s bounded browse timeout.';
         if (code === 'UPNP_UNSUPPORTED') return 'This media server does not support that browse operation.';
         if (code === 'UPNP_HTTP_ERROR' || code === 'UPNP_HTTP_STATUS') return 'The media server is unavailable right now.';
@@ -456,15 +455,7 @@
         node.replaceChildren();
         const message = document.createElement('span');
         message.textContent = browseErrorMessage(error);
-        node.appendChild(message);
-        if (String(error?.code || '') === 'QOBUZ_AUTH_REQUIRED') {
-          const link = document.createElement('a');
-          link.href = 'config.html?standalone=1#qobuzAccountSection';
-          link.textContent = ' Open Qobuz Account status.';
-          link.style.marginLeft = '6px';
-          node.appendChild(link);
-        }
-        node.className = 'error';
+        node.appendChild(message);        node.className = 'error';
         node.hidden = false;
       }
 

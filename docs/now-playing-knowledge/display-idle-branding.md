@@ -21,8 +21,8 @@ not an outage. A fresh `stop`/`idle` response clears prior track metadata and
 returns a neutral idle payload even if queue entries remain. A fresh `pause`
 keeps a valid MPD track's artwork but overrides its state to `pause`; stale
 flags are not carried forward. A protocol or connection failure still uses the
-normal unavailable/stale path and never manufactures a stop. Qobuz, UPnP,
-AirPlay, Mills, and Mac Music retain their earlier source precedence.
+normal unavailable/stale path and never manufactures a stop. Retired Qobuz/PiBuZ records cannot establish source precedence. UPnP,
+AirPlay, Mills, and Mac Music retain their existing source precedence.
 
 Regression: `test/display-idle-browser.test.mjs` exercises actual page assets
 with all network calls intercepted, and

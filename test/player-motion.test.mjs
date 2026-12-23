@@ -22,7 +22,7 @@ test('shared player clears stale animated art when a track has no motion source'
   assert.match(contract, /an empty motion result is an explicit clear operation/);
 });
 
-test('player preserves Qobuz current-art fingerprints while ignoring ordinary cache-busters', async () => {
+test('player preserves supported current-art fingerprints while ignoring ordinary cache-busters', async () => {
   const script = await read('scripts/index-ui.js');
   const start = script.indexOf('function normalizeArtKey');
   const end = script.indexOf('\nfunction normalizeDashSpacing', start);
@@ -31,11 +31,10 @@ test('player preserves Qobuz current-art fingerprints while ignoring ordinary ca
   const normalizeArtKey = new Function(
     `${script.slice(start, end)}; return normalizeArtKey;`,
   )();
-  const first = 'https://moode.brianwis.com/art/current.jpg?qobuz=0123456789abcdef';
-  const second = 'https://moode.brianwis.com/art/current.jpg?qobuz=fedcba9876543210';
+  const fingerprint = '0123456789abcdef'.repeat(4);
+  const first = `https://moode.brianwis.com/art/current.jpg?macMusic=${fingerprint}`;
 
   assert.equal(normalizeArtKey(first), first);
-  assert.notEqual(normalizeArtKey(first), normalizeArtKey(second));
   assert.equal(
     normalizeArtKey('https://moode.brianwis.com/art/current.jpg?t=1792023772382'),
     'https://moode.brianwis.com/art/current.jpg',

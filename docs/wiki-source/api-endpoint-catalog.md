@@ -11,6 +11,9 @@ confidence: high
 
 # api endpoint catalog
 
+> **Qobuz/PiBuZ retired (2026-12-23).** Server no longer provides Qobuz/PiBuZ setup, discovery/status, playback observation/control, queue, artwork, or account features. Legacy settings and stored records are retained but inert. Any Qobuz/PiBuZ route, identifier, topology, or test mentioned below is historical evidence, not a supported offer. Generic UPnP/OpenHome remains supported independently.
+
+
 ## Purpose
 
 This page is the first source-driven endpoint catalog for the `now-playing` app-host API.
@@ -723,30 +726,17 @@ sanitized `502 MOBILE_VIBE_PREVIEW_FAILED`.
 `POST /v1/mobile/queue/actions` adds the physical `undoshuffle` action beside
 `shuffle` and `shufflequeue`. It delegates to the same guarded diagnostics
 shuffle snapshot, returns the sanitized refreshed queue plus
-`undoAvailable`, and fails closed if the queue changed or Qobuz owns Home
-playback.
+`undoAvailable`, and fails closed if the queue changed or another current playback owner conflicts.
 
-### Qobuz Connect contract
+### Retired Qobuz/PiBuZ contract
 
-All Qobuz Connect mobile routes require a `mobile-api` bearer session. The
-read-only snapshot is versioned as `qobuz-connect.v1` and reports source,
-owner, connection/receiver state, freshness, playback, current-track,
-capabilities, and (when requested) queue data. It does not expose PiBuZ URLs,
-Qobuz credentials, or local paths.
-
-| Method | Route family | Contract |
-| --- | --- | --- |
-| GET | `/v1/mobile/qobuz-connect` and `/queue` | Read normalized ownership/snapshot and ordered remote queue; inactive/unavailable does not get represented as a fabricated empty queue |
-| POST | `/v1/mobile/qobuz-connect/{play,resume,pause,next,previous}` | Guarded transport; current `qobuzTrackId` is required where the action needs a compare-and-swap cursor |
-| POST | `/v1/mobile/qobuz-connect/seek` | `{ "qobuzTrackId": "...", "positionSec": 42 }`; the current track must still match |
-| POST | `/v1/mobile/qobuz-connect/queue/jump` | Requires index, target ID, opaque `queueFingerprint`, expected current index/count, and non-shuffled queue |
-| POST | `/v1/mobile/qobuz-connect/release` | Explicit handoff; success is returned only after inactive ownership and enhanced receiver readiness are confirmed |
-
-Transport controls are allowed only for a fresh confirmed-active snapshot and
-use read-after-write verification. Queue fingerprints are concurrency tokens,
-not catalog identities. Saved queue capture/restore is server-owned; capture
-requires a stable active cursor and play requires explicit confirmation plus
-typed operation-status polling.
+Qobuz/PiBuZ mobile routes, including the historical `qobuz-connect.v1`
+snapshot, queue, transport, saved-queue, and release identifiers, were retired
+on 2026-12-23. Server does not provide a replacement Qobuz control plane.
+Legacy clients must treat the former contract as unavailable and must not infer
+a provider session from stored settings or old Now Playing records. The retained
+config compatibility endpoints return `QOBUZ_DEPRECATED`; they do not contact a
+receiver or a provider.
 
 ### UPnP mobile contract
 

@@ -1,5 +1,8 @@
 # config interface
 
+> **Qobuz/PiBuZ retired (2026-12-23).** Server no longer provides Qobuz/PiBuZ setup, discovery/status, playback observation/control, queue, artwork, or account features. Legacy settings and stored records are retained but inert. Any Qobuz/PiBuZ route, identifier, topology, or test mentioned below is historical evidence, not a supported offer. Generic UPnP/OpenHome remains supported independently.
+
+
 ## Purpose
 
 This page documents `now-playing/config.html`, the main operator-facing configuration console in the `now-playing` ecosystem.
@@ -256,24 +259,18 @@ Based on current inspection, important API endpoints used by `config.html` inclu
 ### Podcast maintenance
 - `GET /podcasts/nightly-status`
 
-## Qobuz Account status
+## Retired Qobuz account compatibility
 
-The Music Services area includes a Qobuz Account card. Phase 1 exposes the
-authenticated, read-only endpoint:
+Qobuz account discovery, status, linking, renderer release, and browser
+configuration are retired. Existing Qobuz settings remain on disk for
+compatibility and are not deleted or interpreted as an active account. The
+legacy `GET /config/qobuz/account/status` and session-release paths return the
+explicit `QOBUZ_DEPRECATED` response; Server does not probe a Qobuz
+MediaServer, accept credentials, or offer a Connect action.
 
-- `GET /config/qobuz/account/status`
-
-The card reports whether the trusted LAN currently exposes the Qobuz
-MediaServer and whether account authorization has been verified. Discovery of
-the Qobuz ContentDirectory is not treated as a connected account. The Connect
-Qobuz button is intentionally disabled until Sonuvi has an approved
-authorization mechanism; the page never collects a Qobuz password or token.
-
-Unauthenticated Qobuz ContentDirectory browsing is bounded and returns a
-sanitized account-authorization message when the Qobuz namespace times out.
-Generic UPnP failures remain generic. Future browser-login, pending-attempt,
-cancel, and disconnect endpoints are design-only; account credentials remain
-on moOde and are never returned to the browser.
+Historical identifiers such as `0$qobuz$` and `QOBUZ_AUTH_REQUIRED` document
+the former integration only. Generic UPnP browse failures continue to use their
+normal generic error handling.
 
 Last reviewed: 2026-10-13.
 

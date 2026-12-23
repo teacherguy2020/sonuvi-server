@@ -11,18 +11,19 @@ confidence: medium
 
 # UPnP queue and Qobuz media-server proof of concept
 
+> **Qobuz/PiBuZ retired (2026-12-23).** Server no longer provides Qobuz/PiBuZ setup, discovery/status, playback observation/control, queue, artwork, or account features. Legacy settings and stored records are retained but inert. Any Qobuz/PiBuZ route, identifier, topology, or test mentioned below is historical evidence, not a supported offer. Generic UPnP/OpenHome remains supported independently.
+
+
 This runbook records the Milestone 3 deployment and the preparation-only plan
 for an isolated Qobuz UPnP MediaServer experiment. It does not authorize a
 Qobuz login, Docker installation, image pull, container start, or new playback
 mutation.
 
-> **Status:** historical proof-of-concept and deployment record. It is not the
-> current Qobuz Connect playback path. Current working Connect behavior uses
-> the enhanced PiBuZ receiver and the guarded
-> `/v1/mobile/qobuz-connect/*` contracts; current account/session status is
-> documented by the Server's Qobuz account routes. The Docker/media-server
-> restrictions and no-execution statements below remain in force for this
-> historical experiment.
+> **Status:** historical proof-of-concept and deployment record. Qobuz/PiBuZ
+> integration was retired on 2026-12-23; none of the former Connect, account,
+> or `/v1/mobile/qobuz-connect/*` contracts are available. The Docker/media-
+> server restrictions and no-execution statements below remain historical
+> evidence, not instructions for a current Server.
 
 ## 1. Current result
 

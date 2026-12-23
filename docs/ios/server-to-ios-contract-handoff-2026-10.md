@@ -1,5 +1,8 @@
 # Sonuvi Server → Native iOS contract handoff
 
+> **Qobuz/PiBuZ retired (2026-12-23).** Server no longer provides Qobuz/PiBuZ setup, discovery/status, playback observation/control, queue, artwork, or account features. Legacy settings and stored records are retained but inert. Any Qobuz/PiBuZ route, identifier, topology, or test mentioned below is historical evidence, not a supported offer. Generic UPnP/OpenHome remains supported independently.
+
+
 **Status:** P0 Server bearer capabilities implemented in source; no iOS repository changes included
 **Verified:** 2026-10-20, America/Chicago
 **Server target:** Sonuvi Server deployment target (installation-specific host
@@ -179,7 +182,10 @@ or playback, saved queues, or physical shuffle state, and does not release or
 take over Qobuz Connect or UPnP. The mobile caller sends only the bearer token
 and canonical ID; the internal dry-run bridge and Track Key remain server-only.
 
-### Qobuz Connect
+### Historical Qobuz Connect
+
+This retired contract is retained for identifier compatibility only; do not call these routes.
+
 
 - Read `GET /v1/mobile/qobuz-connect` and
   `GET /v1/mobile/qobuz-connect/queue`. The snapshot is versioned as

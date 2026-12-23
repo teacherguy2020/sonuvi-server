@@ -274,3 +274,26 @@ test('Mac Music now playing bypasses MPD queue and exposes display-only ratings'
   assert.equal(response.body.disabled, true);
   assert.deepEqual(calls, ['/now-playing', '/now-playing', '/now-playing']);
 });
+
+test('mobile Now Playing reports the active Echo track and its catalog artwork', async () => {
+  for (const fresh of [true, false]) {
+    const app = registerFixture(async (pathname) => {
+      if (pathname === '/alexa/was-playing') {
+        return { ok: true, json: { fresh, nowPlaying: {
+          playbackTarget: 'echo', active: true, state: 'play', title: 'Second',
+          file: fixtureIndex().tracks[0].file,
+        } } };
+      }
+      return { ok: true, json: { state: 'pause', title: 'MPD placeholder' } };
+    });
+    const response = createResponse();
+    await app.routes.get('GET /v1/mobile/now-playing')(request({ headers: await sessionHeaders(app) }), response);
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.body.source, fresh ? 'alexa' : 'mpd');
+    assert.equal(response.body.title, fresh ? 'Second' : 'MPD placeholder');
+    if (fresh) {
+      assert.ok(response.body.artworkUrl);
+      assert.equal(response.body.artworkUrl, response.body.track.artworkUrl);
+    }
+  }
+});

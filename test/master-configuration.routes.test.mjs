@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { registerMasterConfigurationRoutes } from '../src/routes/master-configuration.routes.mjs';
-import { initializeMasterConfiguration } from '../src/lib/master-configuration.mjs';
+import { createMasterConfigurationStore, initializeMasterConfiguration } from '../src/lib/master-configuration.mjs';
 
 function harness(options) {
   const routes = new Map();
@@ -80,4 +83,20 @@ test('optional Mills display setting applies live without restarting other plugi
  const call=harness({authorize:async()=>true,store:{read:async()=>({document:before,revision:'before'}),save:async()=>({document:after,revision:'after',changed:true})},applyConfiguration:async()=>{applies++;}});
  const response=await call('put','',{document:after,revision:'before'});
  assert.equal(response.body.application.state,'applied');assert.equal(response.body.application.restartRequired,false);assert.equal(applies,0);
+});
+
+test('an unrelated master save preserves unknown legacy Qobuz settings',async t=>{
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),'sonuvi-master-qobuz-'));
+ t.after(()=>fs.rm(root,{recursive:true,force:true}));
+ const file=path.join(root,'master.json');
+ const document=initializeMasterConfiguration();
+ document.plugins.qobuz={enabled:true,legacyReceiver:'pibuz.local',savedQueueIds:['legacy-queue']};
+ await fs.writeFile(file,`${JSON.stringify(document)}\n`);
+ const store=createMasterConfigurationStore(file);
+ const before=await store.read();
+ const updated=structuredClone(before.document);updated.plugins.radio.enabled=false;
+ const call=harness({authorize:async()=>true,store});
+ const response=await call('put','',{document:updated,revision:before.revision});
+ assert.equal(response.statusCode,200);
+ assert.deepEqual((await store.read()).document.plugins.qobuz,document.plugins.qobuz);
 });

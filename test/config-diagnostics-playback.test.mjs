@@ -88,34 +88,6 @@ test('diagnostics playback sends moOde toggle_play_pause and rejects hidden comm
   }
 });
 
-test('diagnostics playback rejects MPD controls while Qobuz owns the renderer', async () => {
-  const app = createApp();
-  registerConfigDiagnosticsRoutes(app, {
-    requireTrackKey: () => true,
-    getRatingForFile: async () => null,
-    setRatingForFile: async () => {},
-    getAlexaWasPlaying: () => null,
-    clearAlexaWasPlayingState: async () => {},
-    setAlexaModeState: async () => null,
-    getYoutubeNowPlayingHint: () => null,
-    getYoutubeQueueHint: () => null,
-    getQobuzNowPlaying: async () => ({ active: true, source: 'qobuz-connect', state: 'play' }),
-  });
-
-  const response = createResponse();
-  await app.routes.get('POST /config/diagnostics/playback')?.({
-    headers: {},
-    body: { action: 'repeat-mode', mode: 'all' },
-    query: {},
-  }, response);
-
-  assert.equal(response.statusCode, 409);
-  assert.equal(response.body.ok, false);
-  assert.equal(response.body.unavailable, true);
-  assert.equal(response.body.source, 'qobuz-connect');
-  assert.match(response.body.error, /Qobuz Connect/);
-});
-
 test('diagnostics playback selects exact MPD repeat modes and reads them back', async () => {
   const app = createApp();
   const state = { random: 'off', repeat: 'off', single: 'off' };

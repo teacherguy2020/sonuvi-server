@@ -1,22 +1,16 @@
-# Qobuz Connect Now Playing
+# Qobuz Connect Now Playing — retired
+
+> **Qobuz/PiBuZ retired (2026-12-23).** Server no longer provides Qobuz/PiBuZ setup, discovery/status, playback observation/control, queue, artwork, or account features. Legacy settings and stored records are retained but inert. Any Qobuz/PiBuZ route, identifier, topology, or test mentioned below is historical evidence, not a supported offer. Generic UPnP/OpenHome remains supported independently.
+
 
 ## Scope
 
-The historical Phase 1 adapter was read-only, but current main now includes
-guarded PiBuZ transport controls, queue-jump compare-and-swap checks, saved
-Qobuz queue capture/restore, and an explicit renderer release/handoff. It
-exposes active Qobuz Connect playback through `/now-playing`, preserves the
-existing artwork surface, and adds authenticated mobile snapshot, queue, and
-control contracts.
-
-The Server still does not authenticate a Qobuz account or provide Qobuz
-catalog browsing; the working Connect control path is the enhanced PiBuZ
-receiver. Every mutation is fail-closed: transport requires a fresh
-confirmed-active ownership snapshot, queue-jump uses an opaque queue
-fingerprint and expected cursor, and release reports success only after
-inactive ownership and receiver readiness are confirmed. The integration does
-not control ordinary MPD, ALSA, AirPlay, listening history, or Last.fm
-playback on behalf of Qobuz.
+This is a historical record of the retired adapter, not an operating runbook.
+On 2026-12-23 Server retired Qobuz/PiBuZ setup, observation, transport,
+artwork, queue, account, and release features after API access was denied.
+The route names, receiver details, identifiers, and checks below are retained
+for migration evidence only. They must not be used to configure or operate a
+current Server. Generic UPnP/OpenHome behavior remains independent.
 
 ## Native PiBuZ transport
 

@@ -30,7 +30,7 @@ export async function mountMasterConfigurationEditor(root, {request, refreshMs =
     library:['System','▤','Bring your collection together. Folders, sources, and indexing.'],artwork:['Experience','▧','Give every record its cover. Artwork sources and motion.'],ratings:['Experience','☆','Make your favorites count. Your taste, remembered.'],
     display:['Experience','▧','Shape what appears on your listening screens.'],playback:['Experience','▷','Your queue, playlists, and playback preferences.'],
     notifications:['Experience','♧','Stay in tune with what is playing.'],apns:['Experience','♧','Deliver listening updates to your Apple devices.'],
-    radio:['Music services','♫','Stations and discoveries for every listening mood.'],qobuz:['Music services','♫','Your Qobuz account and listening session.'],podcasts:['Music services','♫','Keep your favorite shows close at hand.'],appleMusic:['Music services','♫','Enrich your collection with Apple Music metadata.'],
+    radio:['Music services','♫','Stations and discoveries for every listening mood.'],podcasts:['Music services','♫','Keep your favorite shows close at hand.'],appleMusic:['Music services','♫','Enrich your collection with Apple Music metadata.'],
     upnp:['Devices','⌘','Music sources and players on your home network.'],dlna:['Devices','⌘','Share your library with compatible home players.'],echoLink:['Devices','◉','Connect your Echo Link listening setup.'],
     hardware:['Custom','⌘','Connections for your external hardware bridges.'],mills:['Custom','◉','Your Mills jukebox collection and playback.'],seeburg:['Custom','◉','Your Seeburg jukebox connection.'],multiphone:['Custom','◉','Your Shyvers Multiphone and Mabel setup.'],millsDisplay:['Custom','▧','Keep your moOde screen awake while Mills plays.'],harmony:['Custom','⌘','Coordinate your amplifier and listening inputs.']
   };
@@ -205,22 +205,6 @@ export async function mountMasterConfigurationEditor(root, {request, refreshMs =
           try{const result=await request('POST','/plugins/'+module.id+'/credentials',otherCredentials[module.id]||{});otherCredentials[module.id]={};loaded.status??={};loaded.status[module.id]=result;message.textContent='Credentials saved. Restart Server to apply provider changes.';if(result.restartRequired)promptRestart();}
           catch(error){message.textContent=error.message;}finally{credentialBusy=false;render();}
         });account.append(button);section.append(account);
-      }
-      if(module.id==='qobuz'){
-        section.id='qobuzAccountSection';
-        const connect=element('button','Connect Qobuz');connect.id='qobuzAccountConnectBtn';connect.disabled=true;section.append(connect);
-        section.append(element('p','Account linking requires a supported authorization mechanism. Do not enter a Qobuz password or token here.'));
-        const resultText=element('p','Qobuz account and renderer status have not been checked.');resultText.setAttribute('role','status');
-        for(const [title,method,suffix] of [['Refresh status','GET','/plugins/qobuz/account/status'],['Release Qobuz session','POST','/plugins/qobuz/session/release']]){
-          const button=element('button',title);button.type='button';if(method==='POST')button.id='qobuzSessionReleaseBtn';
-          button.addEventListener('click',async()=>{
-            if(method==='POST'&&!window.confirm('Stop the current Qobuz renderer session and return ownership to Sonuvi/MPD? This does not sign out the account.'))return;
-            button.disabled=true;
-            try{const result=await request(method,suffix,method==='POST'?{}:undefined);resultText.textContent=result.reason||result.state||'Status received';}
-            catch(error){resultText.textContent=error.message;}finally{button.disabled=false;}
-          });section.append(button);
-        }
-        section.append(resultText);
       }
       if(module.id==='millsDisplay'){
         section.append(element('p','Optional integration for a physical Mills jukebox and a moOde screen. Not needed for ordinary Sonuvi playback. Disabled by default.'));

@@ -1,5 +1,8 @@
 # Sonuvi Server source baseline
 
+> **Qobuz/PiBuZ retired (2026-12-23).** Server no longer provides Qobuz/PiBuZ setup, discovery/status, playback observation/control, queue, artwork, or account features. Legacy settings and stored records are retained but inert. Any Qobuz/PiBuZ route, identifier, topology, or test mentioned below is historical evidence, not a supported offer. Generic UPnP/OpenHome remains supported independently.
+
+
 Reconciled 2026-10-28 from GitHub main `97b41583d030881ba806dd663eccbaf3f8450415`
 and accepted production source `84b0ddff5b1042af1849f08dee181fbd7ccc9fa2`.
 This is a source reconciliation, not a deployment. The running artifact remains

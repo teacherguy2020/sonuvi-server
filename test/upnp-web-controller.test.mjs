@@ -45,8 +45,8 @@ test('UPnP controller page exposes provider-neutral browsing, search, queue, and
   const page = await read('controller-upnp.html');
   assert.match(page, /Music Sources/);
   assert.match(page, /\/upnp\/devices/);
-  assert.match(page, /\/browse/);
-  assert.match(page, /\/search/);
+  assert.match(page, /mediaServerPath\(state\.selectedServer\.id, '\/browse'\)/);
+  assert.match(page, /mediaServerPath\(state\.selectedServer\.id, '\/search'\)/);
   assert.match(page, /\/upnp\/queues/);
   assert.match(page, /Add visible tracks/);
   assert.match(page, /media-items\/\$\{encodeURIComponent\(ref\)\}\/artwork/);
@@ -54,23 +54,19 @@ test('UPnP controller page exposes provider-neutral browsing, search, queue, and
   assert.doesNotMatch(page, /item\.artworkUrl\s*\)/);
   assert.doesNotMatch(page, /resource\.uri/);
   assert.match(page, /textContent/);
-  assert.match(page, /QOBUZ_AUTH_REQUIRED/);
-  assert.match(page, /qobuzAccountSection/);
+  assert.match(page, /UPNP_TIMEOUT/);
   assert.match(page, /UPNP_REQUEST_TIMEOUT/);
+  assert.doesNotMatch(page, /QOBUZ_AUTH_REQUIRED/);
+  assert.doesNotMatch(page, /qobuzAccountSection/);
 });
 
-test('Qobuz plugin retains account limitations, owner status and guarded session release', async () => {
-  const page = await read('scripts/master-configuration-editor.mjs');
+test('legacy Qobuz account routes fail explicitly without provider integration', async () => {
   const routes = await read('src/routes/config.qobuz-account.routes.mjs');
-  assert.match(page, /id='qobuzAccountSection'/);
-  assert.match(page, /id='qobuzAccountConnectBtn';connect.disabled=true/);
-  assert.match(page, /plugins\/qobuz\/account\/status/);
-  assert.match(page, /qobuzSessionReleaseBtn/);
-  assert.match(page, /plugins\/qobuz\/session\/release/);
-  assert.match(page, /Do not enter a Qobuz password or token/);
-  assert.match(routes, /lastVerifiedAt: null/);
-  assert.match(routes, /QOBUZ_RELEASE_UNCONFIRMED/);
+  assert.match(routes, /sendQobuzDeprecated/);
+  assert.match(routes, /QOBUZ_DEPRECATED/);
+  assert.match(routes, /deprecatedAt: '2026-12-23'/);
   assert.doesNotMatch(routes, /user_auth_token/);
+  assert.match(routes, /do not discover UPnP devices or contact PiBuZ/);
 });
 
 test('Now Playing UPnP bridge intercepts only Sonuvi UPnP transport actions', async () => {
@@ -94,11 +90,11 @@ test('UPnP server exposes read-only current queue and mediated artwork routes', 
   assert.match(routes, /app\.get\('\/upnp\/media-items\/:selectionRef\/artwork'/);
   assert.match(routes, /mutationExecuted: false/);
   assert.match(routes, /approvedRendererCapabilities/);
-  assert.match(routes, /QOBUZ_AUTH_REQUIRED/);
+  assert.doesNotMatch(routes, /QOBUZ_AUTH_REQUIRED/);
 });
 
-test('UPnP Now Playing preserves source artwork identity after current-art caching', async () => {
+test('UPnP preserves source artwork identity after current-art caching', async () => {
   const api = await read('moode-nowplaying-api.mjs');
   assert.match(api, /upnpNowPlaying\.displayArtUrl\s*=\s*rawArtUrl/);
-  assert.match(api, /older Qobuz\/MPD cache entry/);
+  assert.match(api, /Qobuz\/PiBuZ support was retired on 2026-12-23/);
 });
