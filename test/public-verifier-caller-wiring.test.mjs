@@ -40,7 +40,7 @@ for (const [version, script] of [[1, 'verify-public-installer.mjs'], [2, 'verify
     };
     const manifest = {
       contract: `sonuvi.gate-c-bootstrap-kit.v${version}`, version,
-      releaseId: 'sonuvi-48ce6e37428697bdc19b7f6d2c2e38978ec9208792830b9e3e2621bc1d0d139c',
+      releaseId: 'sonuvi-82b098704d664c0a26db633515a1a398cd1189ede6d26f6959c24eaa31a96835',
       keyId: 'sonuvi-lab-gate-c-20261105', target: { os: 'linux', architecture: 'arm64' }, files: [],
     };
     async function writeTar(value) {

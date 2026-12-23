@@ -34,24 +34,25 @@ installer. Preview fixtures, successful download checks and simulator tests are
 not end-to-end clean-machine acceptance.
 
 The current package identities are fixed in signed verifier pins. Do not choose an
-older package merely because an old runbook says “current.” The December 19 v1
+older package merely because an old runbook says “current.” The December 23 v1
 first-install tag
-[`server-installer-2026.12.19-no-deadline-48ce6e37`](https://github.com/teacherguy2020/sonuvi-server/releases/tag/server-installer-2026.12.19-no-deadline-48ce6e37)
-and paired v2 existing-install tag `server-upgrade-2026.12.19-no-deadline-48ce6e37`
-bind reviewed source `36499635e59ecd3e9089b75f277fbf27916ca9a8` and release
-`sonuvi-48ce6e37428697bdc19b7f6d2c2e38978ec9208792830b9e3e2621bc1d0d139c`.
-They carry the reviewed album-membership repair: duplicate album listings are
-removed while playable/music IDs and distinct editions are preserved, alongside
-the existing display, podcast, and metadata fixes. The signed payload source is
-`36499635e59ecd3e9089b75f277fbf27916ca9a8`, not this metadata-only pin refresh.
+[`server-installer-2026.12.23-no-deadline-82b09870`](https://github.com/teacherguy2020/sonuvi-server/releases/tag/server-installer-2026.12.23-no-deadline-82b09870)
+and paired v2 existing-install tag `server-upgrade-2026.12.23-no-deadline-82b09870`
+bind reviewed source `90cc40ebd768a8beef778c562ef1042a26455437` and release `sonuvi-82b098704d664c0a26db633515a1a398cd1189ede6d26f6959c24eaa31a96835`. They carry the
+Qobuz/PiBuZ retirement: historical identifiers and stored data remain preserved
+but inert, not a runtime feature. Generic UPnP/OpenHome remains independently
+supported. They also include Alexa artwork/current-source updates and the prior
+radio, display, album, podcast, and metadata fixes. The signed payload source is
+`90cc40ebd768a8beef778c562ef1042a26455437`, not this metadata-only pin refresh.
 
-Before use, check the manager's saved `published-release`,
-`anonymous-verification`, and `downloaded-payload-proof` receipts for actual
-publication proof. GitHub publication, external CI, and landing remain
-manager-owned; these source pins do not claim final external CI, native
-acceptance, or actual native rollout. Fixed native pins remain pending Local
-Codex; the live Pi remains on the `d79` display baseline, and rollout is
-coordinated with Brian. Historical dated packages remain immutable.
+Publication proof is not native delivery, installation, or Pi activation. When
+manager task `installer-refresh-20261223` is complete, check
+`fresh/published-release.json`, `upgrade/published-release.json`,
+`anonymous-verification.json`, and `downloaded-payload-proof.json` before use.
+GitHub publication, external CI, native acceptance, and landing remain
+manager-owned; these source pins do not claim those results. Fixed native pins
+remain pending Local Codex; the existing live Pi `release 783d` / `source 587`
+remains unchanged by this request. Historical dated packages remain immutable.
 [`verify-public-installer.mjs`](../../scripts/verify-public-installer.mjs) and
 [`verify-public-upgrade.mjs`](../../scripts/verify-public-upgrade.mjs) carry the
 separate exact pins. A runtime update does not automatically update either
@@ -61,18 +62,19 @@ checks remain mandatory. Pairing/session expiration is separate. The historical
 LAN listener remains retired; do not restart it. Neither package depends on a
 personal Mac or OpenClaw conversation. The moOde metadata companion requires
 separate verified enrollment with a dedicated identity and host-key pin; no
-private key is packaged. Native pins, installed clients, and clean-host/upgrade
-E2E remain separate native-owner acceptance work. Optional podcast storage is
-staged only: release installation does not install or enable its mount or timer.
-It requires separate credential enrollment, carries no private key or site
-credential, and leaves retention/deletion opt-in with the documented preview and
-confirmation flow.
+private key, site-specific Avahi, mount, or key provisioning is packaged. Native
+pins, installed clients, and clean-host/upgrade E2E remain separate native-owner
+acceptance work. Optional podcast storage is staged only: release installation
+does not install or enable its mount or timer. It requires separate credential
+enrollment, carries no private key or site credential, and leaves
+retention/deletion opt-in with the documented preview and confirmation flow.
 
-The one-time v1-to-v2 admission remains pinned to the historical December 1 v1
-and December 5 v2 candidate. It is not repinned to December 19; ordinary v2
-replacement reaches the December 19 kit after admission. Its unchanged
-replacement capsule is `53b3411ec29e300dc30c0a2e207705c594e6721052a29f7d1eeef5478265455d`
-/ `89776` bytes; the fresh v1 capsule remains
+The exact historical December 1 v1 → December 5 v2 FIRST-admission bridge
+remains separate and unchanged; it is not repinned to December 23. Ordinary v2
+replacement reaches the December 23 kit only after that one-time admission. Its
+unchanged ordinary replacement capsule is
+`53b3411ec29e300dc30c0a2e207705c594e6721052a29f7d1eeef5478265455d` / `89776`
+bytes; the fresh v1 capsule remains
 `8cf9c308f6cea901f77ad6b44b41062b481987e79370d7022eeee2444815ef98` / `8516`
 bytes. The authoritative operational pointer is the [public installation
 runbook](../runbooks/public-ios-installer.md), with the matching [knowledge
