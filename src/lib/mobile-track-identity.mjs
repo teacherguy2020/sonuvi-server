@@ -197,6 +197,8 @@ function trackSort(a, b) {
   const album = `${norm(a?.albumArtist || a?.artist)}|${norm(a?.album)}`
     .localeCompare(`${norm(b?.albumArtist || b?.artist)}|${norm(b?.album)}`);
   if (album) return album;
+  const disc = (a?.discNumber || 1) - (b?.discNumber || 1);
+  if (disc) return disc;
   const trackNo = parseTrackNumber(a?.track) - parseTrackNumber(b?.track);
   if (trackNo) return trackNo;
   return norm(a?.title).localeCompare(norm(b?.title));
@@ -236,6 +238,7 @@ export function buildMobileCatalog(index, { trackIdSecret } = {}) {
       album: clean(source?.album),
       year: clean(source?.year || source?.date),
       trackNumber: parseTrackNumber(source?.track),
+      discNumber: parseTrackNumber(source?.discNumber) || null,
       track: clean(source?.track),
       genre: clean(source?.genre),
       durationSec: Number(source?.durationSec || 0) || 0,
@@ -306,7 +309,12 @@ export function buildMobileCatalog(index, { trackIdSecret } = {}) {
   const allAlbums = Array.from(albumsById.values())
     .map((album) => ({
       ...album,
-      trackIds: album.trackIds.sort((a, b) => (byTrackId.get(a)?.trackNumber || 0) - (byTrackId.get(b)?.trackNumber || 0)),
+      trackIds: album.trackIds.sort((a, b) => {
+        const left = byTrackId.get(a);
+        const right = byTrackId.get(b);
+        return (left?.discNumber || 1) - (right?.discNumber || 1)
+          || (left?.trackNumber || 0) - (right?.trackNumber || 0);
+      }),
       trackCount: album.trackIds.length,
       audioQuality: audioQualitySummaryForTracks(album.trackIds.map((trackId) => byTrackId.get(trackId)).filter(Boolean)),
     }))
@@ -356,6 +364,7 @@ export function publicMobileTrack(record, { baseUrl = '' } = {}) {
     albumId: record.albumId,
     artistId: record.artistId,
     trackNumber: record.trackNumber,
+    ...(record.discNumber ? { discNumber: record.discNumber } : {}),
     genre: record.genre,
     durationSec: record.durationSec,
     ...(publicAudioQuality(record.audioQuality) ? { audioQuality: publicAudioQuality(record.audioQuality) } : {}),

@@ -239,7 +239,7 @@ export function createBrowseIndexAdapter({
       getMpdDbUpdateIso(mpdHost),
       getMpdFileRevisions(mpdHost),
     ]);
-    const fmt = '%file%\t%artist%\t%albumartist%\t%album%\t%title%\t%track%\t%genre%\t%time%\t%MUSICBRAINZ_TRACKID%\t%MUSICBRAINZ_ALBUMID%\t%MUSICBRAINZ_ARTISTID%\t%date%';
+    const fmt = '%file%\t%artist%\t%albumartist%\t%album%\t%title%\t%track%\t%genre%\t%time%\t%MUSICBRAINZ_TRACKID%\t%MUSICBRAINZ_ALBUMID%\t%MUSICBRAINZ_ARTISTID%\t%date%\t%disc%';
     const { stdout } = await runExecFile('mpc', ['-h', String(mpdHost || 'moode.local'), '-p', String(mpdPort), '-f', fmt, 'listall'], {
       maxBuffer: 96 * 1024 * 1024,
     });
@@ -254,7 +254,7 @@ export function createBrowseIndexAdapter({
 
     for (const ln of String(stdout || '').split(/\r?\n/)) {
       if (!ln) continue;
-      const [file = '', artistRaw = '', albumArtistRaw = '', albumRaw = '', titleRaw = '', trackRaw = '', genreRaw = '', timeRaw = '', mbTrackRaw = '', mbAlbumRaw = '', mbArtistRaw = '', dateRaw = ''] = ln.split('\t');
+      const [file = '', artistRaw = '', albumArtistRaw = '', albumRaw = '', titleRaw = '', trackRaw = '', genreRaw = '', timeRaw = '', mbTrackRaw = '', mbAlbumRaw = '', mbArtistRaw = '', dateRaw = '', discRaw = ''] = ln.split('\t');
       const filePath = String(file || '').trim();
       if (!filePath) continue;
       if (process.env.SONUVI_MUSIC_CONFIGURED === '1' && !filePath.startsWith(process.env.MOODE_USB_PREFIX ?? '')) continue;
@@ -307,6 +307,7 @@ export function createBrowseIndexAdapter({
         year: String(dateRaw || '').trim(),
         track,
         trackNo: parseTrackNo(track),
+        discNumber: parseTrackNo(discRaw) || null,
         genre,
         durationSec,
         albumKey,
@@ -322,6 +323,7 @@ export function createBrowseIndexAdapter({
 
     const index = {
       schema: 'now-playing.browse-index.v3',
+      includesDiscNumbers: true,
       builtAt: isoNow(),
       dbUpdateAt,
       mpdHost: String(mpdHost || ''),
@@ -441,6 +443,7 @@ export function createBrowseIndexAdapter({
         }
       }
       if (idx) previousIndex = idx;
+      if (idx && !idx.includesDiscNumbers) idx = null;
 
       // Lightweight staleness check against MPD DB update time every ~30s.
       if (!force && idx) {
