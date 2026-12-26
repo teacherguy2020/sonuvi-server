@@ -29,7 +29,15 @@ or verifier binds. Do not bind `local-tls.json`: it is inside that config
 directory and the source rotates it by atomic replacement. The API gets only
 its required scoped SSH roots, API secret projection, music/state/cache/logs,
 the Docker-local activation proof, and the writable
-`protected/integrations/lastfm` directory. Set these exact API variables:
+`protected/integrations/lastfm` directory. For live `v1` display switching,
+`SONUVI_HOST_MOODE_DISPLAY_SSH_ROOT` is required and must name the existing,
+dedicated `protected/display-ssh` directory only. It contains the display-only
+restricted identity (`display_ed25519`) and pinned `known_hosts`; it is mounted
+read-only at `/var/lib/sonuvi/protected/display-ssh` for **sonuvi-api** only.
+The directory and its two files must be readable by the container service
+identity (UID 994, GID 980) without making any parent broadly readable.
+It must not point at `protected/`, the legacy `protected/ssh` directory, or any
+web-role source. Set these exact API variables:
 
 - `SONUVI_CONTROLLER_WEB_ORIGIN` to the existing HTTPS browser origin;
 - `SONUVI_MOODE_DISPLAY_PROTOCOL` to the reviewed display protocol;
@@ -190,7 +198,7 @@ any fixture input at `/opt/sonuvi`,
 # Outside the fixture namespace: stage only disposable copies and extracted,
 # digest-reviewed ARM64 runtime binaries. These commands do not start Docker.
 export FIXTURE=/var/tmp/sonuvi-docker-fixture-$(date +%s)
-sudo install -d -o root -g root -m 0700 "$FIXTURE"/{stage,state,run,config,data,cache,logs,music,protected/ssh,protected/metadata-ssh,protected/integrations/lastfm,docker-activation,projection}
+sudo install -d -o root -g root -m 0700 "$FIXTURE"/{stage,state,run,config,data,cache,logs,music,protected/ssh,protected/display-ssh,protected/metadata-ssh,protected/integrations/lastfm,docker-activation,projection}
 sudo install -d -o root -g root -m 0755 "$FIXTURE/root/etc/systemd/system"
 sudo install -m 0555 docker/production-private-runtime-namespace docker/production-private-containerd docker/production-private-engine docker/production-compose-supervisor.mjs docker/production-pair-recovery "$FIXTURE/stage/"
 sudo install -m 0555 docker/production-private-docker-cli "$FIXTURE/stage/private-docker-cli"
@@ -201,6 +209,9 @@ sudo cp ops/systemd/sonuvi-docker-*.service.template "$FIXTURE/root/etc/systemd/
 sudo sh -ceu 'cd "$1/stage/runtime"; sha256sum usr/bin/dockerd usr/bin/containerd usr/bin/containerd-shim-runc-v2 usr/bin/runc usr/bin/docker usr/libexec/docker/cli-plugins/docker-compose > ../runtime.sha256' sh "$FIXTURE"
 sudo chown -R root:root "$FIXTURE/stage"
 sudo chmod 0444 "$FIXTURE/stage/runtime.sha256"
+# Compose bind sources retain their host modes: make only the fixture display
+# directory readable by the unprivileged API UID, then add synthetic inputs.
+sudo install -d -o 994 -g 980 -m 0700 "$FIXTURE/protected/display-ssh"
 ```
 
 Run the exact staged binary validation only after making the staging root
@@ -208,7 +219,12 @@ visible inside the unshared mount namespace below; it must print a successful
 validation result and exit without leaving a socket. The manager must set
 `SONUVI_PRODUCTION_IMAGE` to the
 reviewed fixture image plus every `SONUVI_HOST_*` source in `cutover.env` to a
-path below `$FIXTURE`. A practical shell skeleton is:
+path below `$FIXTURE`. In particular,
+`SONUVI_HOST_MOODE_DISPLAY_SSH_ROOT=$FIXTURE/protected/display-ssh` is required
+for the canonical Compose render. Populate it only with disposable synthetic
+`display_ed25519` and `known_hosts` fixture inputs; never copy a live display
+identity, host pin, or moOde address, and do not invoke a display mutation from
+the fixture. A practical shell skeleton is:
 
 ```sh
 sudo env FIXTURE="$FIXTURE" unshare --mount --net --pid --fork --mount-proc /bin/bash -ceu '

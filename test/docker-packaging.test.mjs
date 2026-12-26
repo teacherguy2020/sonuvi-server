@@ -115,6 +115,19 @@ test('production startup order, mount scope, and host-only Avahi lifecycle stay 
   assert.match(compose, /SONUVI_CONTROLLER_WEB_ORIGIN/);
   assert.match(compose, /SONUVI_MOODE_DISPLAY_PROTOCOL/);
   assert.match(compose, /LASTFM_ENV_FILE: \/var\/lib\/sonuvi\/protected\/integrations\/lastfm\/credentials\.env/);
+
+  // v1 display switching is API-only: it needs its own mandatory, read-only
+  // source rather than a broad protected mount or the legacy SSH identity.
+  const apiCompose = compose.slice(0, compose.indexOf('  sonuvi-web:'));
+  const webCompose = compose.slice(compose.indexOf('  sonuvi-web:'));
+  assert.match(apiCompose, /source: \${SONUVI_HOST_MOODE_DISPLAY_SSH_ROOT:\?set protected\/display-ssh only}/);
+  assert.match(apiCompose, /target: \/var\/lib\/sonuvi\/protected\/display-ssh\n        read_only: true\n        bind: \{ create_host_path: false \}/);
+  assert.doesNotMatch(webCompose, /MOODE_DISPLAY_SSH_ROOT|protected\/display-ssh/);
+  assert.doesNotMatch(apiCompose, /target: \/var\/lib\/sonuvi\/protected\n/);
+  // The image has a traversable protected parent before dropping to UID 994;
+  // the bind itself remains read-only and supplies the display material.
+  assert.match(dockerfile, /install -d -o root -g root -m 0555[\s\S]*\/var\/lib\/sonuvi\/protected/);
+  assert.match(dockerfile, /USER sonuvi/);
   assert.doesNotMatch(compose.slice(0, compose.indexOf('  sonuvi-web:')), /SONUVI_MOODE_STATE_TOKEN_FILE|SONUVI_PEPPY_TOKEN_FILE/);
   assert.match(compose, /SONUVI_SECRETS_ROOT: \/var\/lib\/sonuvi\/protected/);
   assert.match(compose, /SONUVI_MOODE_SSH_ROOT: \/var\/lib\/sonuvi\/protected\/ssh/);

@@ -59,6 +59,11 @@ services:
         read_only: true
         bind: { create_host_path: false }
       - type: bind
+        source: ${SONUVI_HOST_MOODE_DISPLAY_SSH_ROOT:?set protected/display-ssh only}
+        target: /var/lib/sonuvi/protected/display-ssh
+        read_only: true
+        bind: { create_host_path: false }
+      - type: bind
         source: ${SONUVI_HOST_MOODE_METADATA_SSH_ROOT:?set protected/metadata-ssh only}
         target: /var/lib/sonuvi/protected/metadata-ssh
         read_only: true
