@@ -230,6 +230,7 @@ test('installed host helpers have no checkout imports and the restart proxy expo
     assert.match(unit, /NotifyAccess=all/);
     assert.match(unit, /production-compose-supervisor\.mjs/);
     assert.match(unit, /OnFailure=sonuvi-docker-pair-recovery\.service/);
+    assert.match(unit, /^KillMode=mixed$/m);
     assert.doesNotMatch(unit, /RemainAfterExit|--no-recreate|\/usr\/bin\/docker/);
   }
   assert.match(supervisor, /--wait-timeout', '90', '--no-deps', '--force-recreate'/);

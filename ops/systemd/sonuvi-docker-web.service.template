@@ -23,6 +23,8 @@ ExecStartPre=/opt/sonuvi/docker-production/private-docker-cli version --format {
 ExecStart=/usr/bin/node /opt/sonuvi/docker-production/production-compose-supervisor.mjs sonuvi-web
 TimeoutStartSec=120
 TimeoutStopSec=45
+# Let the Node supervisor finish its Compose rm before systemd reaps any child CLI.
+KillMode=mixed
 KillSignal=SIGTERM
 NoNewPrivileges=true
 UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT LD_DEBUG LD_ORIGIN_PATH LD_PROFILE GCONV_PATH BASH_ENV ENV NODE_OPTIONS
