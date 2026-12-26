@@ -233,6 +233,8 @@ test('installed host helpers have no checkout imports and the restart proxy expo
     assert.doesNotMatch(unit, /RemainAfterExit|--no-recreate|\/usr\/bin\/docker/);
   }
   assert.match(supervisor, /--wait-timeout', '90', '--no-deps', '--force-recreate'/);
+  assert.match(supervisor, /'rm', '--stop', '--force', role/);
+  assert.doesNotMatch(supervisor, /'stop', '--timeout', '30', role/);
   assert.match(supervisor, /is no longer healthy/);
   assert.match(supervisor, /systemd-notify/);
   assert.match(supervisor, /stopPromise \?\?= stop\(\)/);

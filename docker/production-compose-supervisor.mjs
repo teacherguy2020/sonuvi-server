@@ -13,9 +13,11 @@ let stopping = false;
 let stopPromise = null;
 async function run(args, options = {}) { return execute(cli, args, { timeout: 90000, ...options }); }
 async function stop() {
-  // This is candidate-only cleanup. If the private engine is gone the fixed
+  // This is candidate-only cleanup. Removing the detached role after stopping
+  // it makes ordered systemd shutdown prove there is no surviving candidate
+  // writer before native restoration. If the private engine is gone the fixed
   // client fails harmlessly; pair recovery will not touch native writers.
-  await run([...compose, 'stop', '--timeout', '30', role], { timeout: 45000 }).catch(() => {});
+  await run([...compose, 'rm', '--stop', '--force', role], { timeout: 45000 }).catch(() => {});
 }
 function stopOnce() {
   stopping = true;
