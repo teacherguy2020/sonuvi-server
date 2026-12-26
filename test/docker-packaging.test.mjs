@@ -62,6 +62,18 @@ test('production Docker candidate preserves host listener, secret, and artifact 
 
 });
 
+test('shared production image leaves listeners to the Compose roles', async () => {
+  const [dockerfile, compose] = await Promise.all([read('Dockerfile.production'), read('compose.production.yaml')]);
+  assert.doesNotMatch(dockerfile, /(?:^|\s)(?:PORT|SONUVI_API_LISTEN_HOST|SONUVI_WEB_PORT|SONUVI_WEB_HOST|SONUVI_FRESH_BROWSER_HTTPS)(?:=|\s)/m);
+  const [api, web] = compose.split(/^  sonuvi-web:$/m);
+  assert.match(api, /^      PORT: "3101"$/m);
+  assert.match(api, /^      SONUVI_API_LISTEN_HOST: 127\.0\.0\.1$/m);
+  assert.doesNotMatch(api, /^      SONUVI_(?:WEB_PORT|WEB_HOST|FRESH_BROWSER_HTTPS):/m);
+  assert.match(web, /^      SONUVI_WEB_PORT: "8101"$/m);
+  assert.match(web, /^      SONUVI_WEB_HOST: 0\.0\.0\.0$/m);
+  assert.doesNotMatch(web, /^      (?:PORT|SONUVI_API_LISTEN_HOST):/m);
+});
+
 test('root-side API projection rejects non-root ownership and loader-variable injection', async t => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'sonuvi-api-projection-'));
   t.after(() => fs.rm(directory, { recursive: true, force: true }));

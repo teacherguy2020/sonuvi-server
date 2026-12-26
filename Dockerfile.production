@@ -34,6 +34,7 @@ RUN apt-get update \
     && groupadd --gid "$SONUVI_GID" sonuvi \
     && useradd --uid "$SONUVI_UID" --gid "$SONUVI_GID" --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin sonuvi
 
+# Role-specific listeners belong in Compose, not in the shared image.
 ENV NODE_ENV=production \
     HOME=/nonexistent \
     SONUVI_EXECUTION_MODE=production \
@@ -42,11 +43,7 @@ ENV NODE_ENV=production \
     SONUVI_PUBLIC_WEB_ROOT=/app/public \
     SONUVI_STATE_ROOT=/var/lib/sonuvi \
     SONUVI_CONFIG_ROOT=/var/lib/sonuvi/config \
-    SONUVI_ACTIVATION_STATE=/var/lib/sonuvi/docker-activation/release-activation-state.json \
-    PORT=3101 \
-    SONUVI_API_LISTEN_HOST=127.0.0.1 \
-    SONUVI_WEB_PORT=8101 \
-    SONUVI_WEB_HOST=0.0.0.0
+    SONUVI_ACTIVATION_STATE=/var/lib/sonuvi/docker-activation/release-activation-state.json
 
 WORKDIR /app
 # `sonuvi-release` must be a verified artifact directory containing its
