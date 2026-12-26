@@ -143,3 +143,21 @@ test('owner restart route awaits administrator authorization and rejects arbitra
  res=response();await routes.get('/owner/restart')({admin:true,body:{unit:'ssh.service'}},res);assert.equal(res.code,400);assert.equal(calls.length,0);
  res=response();await routes.get('/owner/restart/status')({admin:true},res);assert.equal(res.body.available,true);assert.ok(res.body.instanceId);
 });
+
+test('Docker policy retains the authenticated Settings restart contract without a container systemctl call', async () => {
+  const routes = new Map(), proxyCalls = [], systemCalls = [];
+  const response = () => Object.assign(new EventEmitter(), { code: 200, status(code) { this.code = code; return this; }, json(body) { this.body = body; return this; } });
+  registerSonuviRestartRoutes({ get(p, h) { routes.set(p, h); }, post(p, h) { routes.set(p, h); } }, {
+    requireTrackKey: () => true,
+    policyFor: () => 'sonuvi-docker-host-proxy-v1',
+    execFileP: async (...args) => { systemCalls.push(args); throw new Error('container must not call systemctl'); },
+    proxyRequest: async ({ method }) => { proxyCalls.push(method); return method === 'GET' ? { available: true, services: ['sonuvi-docker-api.service', 'sonuvi-docker-web.service'] } : { ok: true }; },
+  });
+  const status = response(); await routes.get('/config/restart-services/status')({ body: {} }, status);
+  assert.equal(status.body.available, true);
+  assert.deepEqual(status.body.services, ['sonuvi-docker-api.service', 'sonuvi-docker-web.service']);
+  const accepted = response(); await routes.get('/config/restart-services')({ body: {} }, accepted);
+  assert.equal(accepted.code, 202); accepted.emit('finish'); await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(proxyCalls, ['GET', 'GET', 'POST']);
+  assert.equal(systemCalls.length, 0);
+});

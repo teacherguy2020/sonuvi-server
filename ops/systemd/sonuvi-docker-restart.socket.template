@@ -1,0 +1,17 @@
+# Stable inode for the only container-to-host control channel. Socket
+# activation keeps it bound while the proxy service restarts.
+[Unit]
+Description=Sonuvi Docker restart proxy socket
+Before=sonuvi-docker-api.service sonuvi-docker-web.service
+
+[Socket]
+ListenStream=/run/sonuvi-restart/restart.sock
+SocketUser=root
+SocketGroup=980
+SocketMode=0660
+DirectoryMode=0750
+Service=sonuvi-docker-restart-proxy.service
+RemoveOnStop=false
+
+[Install]
+WantedBy=sockets.target

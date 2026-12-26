@@ -1,0 +1,31 @@
+# Host-only adapter: install outside the image at /opt/sonuvi/docker-production.
+# Do not add this helper to compose; it must retain host root's validated TLS
+# read boundary and stops all avahi-utils children when systemd stops it.
+[Unit]
+Description=Sonuvi host-only LAN discovery for Docker production
+After=network-online.target sonuvi-docker-api.service sonuvi-docker-web.service
+Requires=sonuvi-docker-api.service sonuvi-docker-web.service
+# A Settings-triggered pair restart must retire and then republish discovery.
+PartOf=sonuvi-docker-api.service sonuvi-docker-web.service
+Conflicts=sonuvi-api.service sonuvi-web.service
+Wants=network-online.target
+ConditionPathExists=/var/lib/sonuvi/config/local-tls.json
+
+[Service]
+Type=exec
+User=root
+Group=root
+Environment=SONUVI_EXECUTION_MODE=production
+Environment=SONUVI_STATE_ROOT=/var/lib/sonuvi
+ExecStart=/usr/bin/node /opt/sonuvi/docker-production/production-avahi-entrypoint.mjs
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT LD_DEBUG LD_ORIGIN_PATH LD_PROFILE GCONV_PATH BASH_ENV ENV NODE_OPTIONS
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadOnlyPaths=/var/lib/sonuvi/config /usr/bin/avahi-publish-address /usr/bin/avahi-publish-service
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,10 @@
+# Install as /opt/sonuvi/docker-production/runtime.sha256, root:root 0444.
+# Generate it from the reviewed, extracted Debian ARM64 payload after checking
+# its Debian package signatures/hashes out of band. Do not copy this example.
+# Paths are relative to /opt/sonuvi/docker-production/runtime.
+# <sha256>  usr/bin/dockerd
+# <sha256>  usr/bin/containerd
+# <sha256>  usr/bin/containerd-shim-runc-v2
+# <sha256>  usr/bin/runc
+# <sha256>  usr/bin/docker
+# <sha256>  usr/libexec/docker/cli-plugins/docker-compose

@@ -197,15 +197,18 @@ export async function inspectReleaseRuntimeState({
     : path.join(root, 'config');
   const errors = [];
   const directoryOptions = { access, lstat };
-  for (const [label, target] of [
-    ['shared configuration root', config],
-    ['shared data root', path.join(root, 'data')],
-    ['shared cache root', path.join(root, 'cache')],
-    ['shared protected root', path.join(root, 'protected')],
-    ['shared logs root', path.join(root, 'logs')],
-    ['shared checkpoints root', path.join(root, 'checkpoints')],
+  // Protected material is intentionally readable but not writable by the
+  // service identity. Requiring write access here would reject the same
+  // root-managed protected tree that runtime is designed to consume.
+  for (const [label, target, writable] of [
+    ['shared configuration root', config, true],
+    ['shared data root', path.join(root, 'data'), true],
+    ['shared cache root', path.join(root, 'cache'), true],
+    ['shared protected root', path.join(root, 'protected'), false],
+    ['shared logs root', path.join(root, 'logs'), true],
+    ['shared checkpoints root', path.join(root, 'checkpoints'), true],
   ]) {
-    const error = await inspectDirectory(label, target, { ...directoryOptions, writable: true });
+    const error = await inspectDirectory(label, target, { ...directoryOptions, writable });
     if (error) errors.push(error);
   }
   const configError = await inspectProtectedFile({

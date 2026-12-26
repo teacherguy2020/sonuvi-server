@@ -1,0 +1,25 @@
+#!/bin/bash
+# Fixed-scope recovery only: stop any surviving candidate writer, then admit
+# API before web. It never touches native services or host network policy.
+set -euo pipefail
+unset BASH_ENV ENV CDPATH LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT LD_DEBUG LD_ORIGIN_PATH LD_PROFILE GCONV_PATH NODE_OPTIONS
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+readonly SYSTEMCTL=/usr/bin/systemctl
+readonly ENGINE=sonuvi-docker-private-engine.service
+# Engine loss may leave a writer in a kernel/cgroup teardown edge case. Do not
+# start an engine, stop a survivor, or roll back native services automatically;
+# leave that single-writer decision to the cutover operator.
+if ! "$SYSTEMCTL" is-active --quiet "$ENGINE"; then
+  echo 'private engine inactive; automatic pair recovery intentionally skipped' >&2
+  exit 0
+fi
+# Stop in reverse dependency order before any recreation. Separate commands
+# make this ordering explicit even if systemd receives concurrent failures.
+"$SYSTEMCTL" stop sonuvi-docker-web.service || true
+"$SYSTEMCTL" stop sonuvi-docker-api.service || true
+if ! "$SYSTEMCTL" is-active --quiet "$ENGINE"; then
+  echo 'private engine became inactive; automatic pair recovery intentionally skipped' >&2
+  exit 0
+fi
+"$SYSTEMCTL" start sonuvi-docker-api.service
+"$SYSTEMCTL" start sonuvi-docker-web.service

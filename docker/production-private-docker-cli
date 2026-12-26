@@ -1,0 +1,29 @@
+#!/bin/bash
+# Fixed private client/Compose entrypoint. It intentionally has no /usr/bin
+# fallback and accepts only Docker version or Compose invocations used by the
+# reviewed systemd helpers.
+set -euo pipefail
+unset BASH_ENV ENV CDPATH LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT LD_DEBUG LD_ORIGIN_PATH LD_PROFILE GCONV_PATH NODE_OPTIONS
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+umask 077
+readonly RUNTIME=/opt/sonuvi/docker-production/runtime
+readonly DOCKER="$RUNTIME/usr/bin/docker"
+readonly COMPOSE="$RUNTIME/usr/libexec/docker/cli-plugins/docker-compose"
+readonly SOCKET=unix:///run/sonuvi-private-docker/docker.sock
+readonly MANIFEST=/opt/sonuvi/docker-production/runtime.sha256
+verify_runtime() {
+  [[ -f "$MANIFEST" && ! -L "$MANIFEST" && $(/usr/bin/stat -c '%u:%a' "$MANIFEST") == 0:444 ]] || { echo 'private Docker runtime manifest is unsafe' >&2; exit 64; }
+  (cd "$RUNTIME" && /usr/bin/sha256sum --strict --check ../runtime.sha256) >/dev/null || { echo 'private Docker runtime digest verification failed' >&2; exit 64; }
+}
+[[ "${DOCKER_HOST:-}" == "$SOCKET" ]] || { echo 'private Docker endpoint is required' >&2; exit 64; }
+[[ "${DOCKER_CONTEXT:-}" == "" ]] || { echo 'Docker contexts are forbidden' >&2; exit 64; }
+verify_runtime
+[[ -x "$DOCKER" && ! -L "$DOCKER" && -x "$COMPOSE" && ! -L "$COMPOSE" ]] || { echo 'private Docker runtime is not staged' >&2; exit 64; }
+export DOCKER_HOST="$SOCKET"
+export DOCKER_CONTEXT=
+export PATH="$RUNTIME/usr/bin"
+case "${1:-}" in
+  version) exec "$DOCKER" version "${@:2}" ;;
+  compose) shift; exec "$COMPOSE" "$@" ;;
+  *) echo 'private Docker command is not permitted' >&2; exit 64 ;;
+esac

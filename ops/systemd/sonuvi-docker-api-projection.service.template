@@ -1,0 +1,29 @@
+# Root-only writer for the API-only projection. systemd creates /run/sonuvi-api
+# at boot and preserves it across a unit restart, so the bind source exists for
+# atomic replacement before Compose is admitted.
+[Unit]
+Description=Sonuvi Docker API secret projection
+After=local-fs.target
+Before=sonuvi-docker-api.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+User=root
+Group=root
+EnvironmentFile=/var/lib/sonuvi/protected/now-playing.env
+EnvironmentFile=-/etc/now-playing/apns-provider.env
+EnvironmentFile=-/var/lib/sonuvi/protected/runtime-paths.env
+EnvironmentFile=/var/lib/sonuvi/protected/restart-proxy.env
+ExecStart=/usr/bin/node /opt/sonuvi/docker-production/production-secret-projection.mjs --allowlist /opt/sonuvi/docker-production/docker-api-projection.allowlist --output /run/sonuvi-api/now-playing.json --uid 0 --gid 980
+RuntimeDirectory=sonuvi-api
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
+UMask=0037
+NoNewPrivileges=true
+UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT LD_DEBUG LD_ORIGIN_PATH LD_PROFILE GCONV_PATH BASH_ENV ENV NODE_OPTIONS
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/run/sonuvi-api
+ReadOnlyPaths=/opt/sonuvi/docker-production/docker-api-projection.allowlist /var/lib/sonuvi/protected/now-playing.env /var/lib/sonuvi/protected/restart-proxy.env -/etc/now-playing/apns-provider.env -/var/lib/sonuvi/protected/runtime-paths.env

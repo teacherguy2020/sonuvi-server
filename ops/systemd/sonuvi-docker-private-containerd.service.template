@@ -1,0 +1,35 @@
+# Independent containerd for the private Docker candidate. It uses only the
+# staged distro binary/config and private root/state/socket.
+[Unit]
+Description=Sonuvi private containerd (production candidate only)
+After=local-fs.target sonuvi-docker-private-runtime-namespace.service
+Requires=sonuvi-docker-private-runtime-namespace.service
+BindsTo=sonuvi-docker-private-runtime-namespace.service
+Before=sonuvi-docker-private-engine.service
+
+[Service]
+Type=notify
+User=root
+Group=root
+ExecStart=/opt/sonuvi/docker-production/production-private-runtime-namespace enter /opt/sonuvi/docker-production/production-private-containerd
+Restart=on-failure
+RestartSec=3
+# The namespace anchor owns the shared RuntimeDirectory for its full lifetime.
+UMask=0077
+# runc needs to drop to the configured non-root UID under NoNewPrivileges.
+AmbientCapabilities=CAP_SETUID
+NoNewPrivileges=true
+UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT LD_DEBUG LD_ORIGIN_PATH LD_PROFILE GCONV_PATH BASH_ENV ENV NODE_OPTIONS
+PrivateMounts=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectKernelModules=true
+Delegate=yes
+TasksMax=infinity
+ProtectControlGroups=false
+ReadWritePaths=/run/sonuvi-private-docker /var/lib/sonuvi/private-docker
+
+[Install]
+WantedBy=multi-user.target

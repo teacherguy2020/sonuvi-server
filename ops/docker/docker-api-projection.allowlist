@@ -1,0 +1,7 @@
+# Deliberately projected from the existing root-only now-playing.env and
+# restart-proxy.env. This is the minimum API capability set for the candidate.
+MOBILE_API_ENABLED
+MOBILE_API_SECRET
+MOBILE_TRACK_ID_SECRET
+TRACK_KEY
+SONUVI_RESTART_PROXY_TOKEN
