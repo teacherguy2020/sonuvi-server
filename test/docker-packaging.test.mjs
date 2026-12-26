@@ -38,6 +38,10 @@ test('production Docker candidate preserves host listener, secret, and artifact 
   assert.match(compose, /read_only: true/);
   assert.match(compose, /cap_drop: \[ALL\]/);
   assert.match(compose, /no-new-privileges:true/);
+  // Compose parses unquoted commas in a YAML flow sequence as new paths.
+  assert.equal(compose.split('tmpfs: ["/tmp:rw,noexec,nosuid,size=64m"]').length - 1, 2);
+  // Precreate the container-only traversal parent; runc otherwise makes it 0700.
+  assert.ok(dockerfile.includes('/var/lib/sonuvi/protected/integrations /var/lib/sonuvi/protected/integrations/lastfm'));
 
   assert.match(apiEntrypoint, /SONUVI_API_LISTEN_HOST.*127\.0\.0\.1/);
   assert.match(apiEntrypoint, /SONUVI_LOCAL_HTTPS_ENABLED.*1/);
