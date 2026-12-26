@@ -1,0 +1,39 @@
+#!/bin/bash
+# Root-owned installation artifact. This holds one hardened mount namespace for
+# the private containerd and dockerd services; the helpers join it explicitly
+# rather than relying on JoinsNamespaceOf mount-namespace semantics.
+set -euo pipefail
+unset BASH_ENV ENV CDPATH LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT LD_DEBUG LD_ORIGIN_PATH LD_PROFILE GCONV_PATH NODE_OPTIONS
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+umask 077
+readonly RUNTIME_DIRECTORY=/run/sonuvi-private-docker
+readonly PIDFILE="$RUNTIME_DIRECTORY/mount-namespace.pid"
+readonly UNIT=sonuvi-docker-private-runtime-namespace.service
+fail() { echo "private Docker mount namespace: $*" >&2; exit 64; }
+require_root() { [[ $(/usr/bin/id -u) -eq 0 ]] || fail "root required"; }
+anchor() {
+  require_root
+  [[ -d "$RUNTIME_DIRECTORY" && ! -L "$RUNTIME_DIRECTORY" ]] || fail "runtime directory is unsafe"
+  [[ $(/usr/bin/stat -c %u:%a "$RUNTIME_DIRECTORY") == 0:700 ]] || fail "runtime directory is unsafe"
+  /usr/bin/rm -f -- "$PIDFILE"
+  /usr/bin/printf '%s\n' "$$" > "$PIDFILE"
+  [[ -f "$PIDFILE" && ! -L "$PIDFILE" && $(/usr/bin/stat -c %u:%a "$PIDFILE") == 0:600 ]] || fail "namespace pid file is unsafe"
+  /usr/bin/systemd-notify --ready
+  exec /usr/bin/sleep infinity
+}
+enter() {
+  require_root
+  [[ -f "$PIDFILE" && ! -L "$PIDFILE" && $(/usr/bin/stat -c %u:%a "$PIDFILE") == 0:600 ]] || fail "namespace pid file is unsafe"
+  local pid
+  IFS= read -r pid < "$PIDFILE" || fail "namespace pid is missing"
+  [[ "$pid" =~ ^[1-9][0-9]*$ ]] || fail "namespace pid is invalid"
+  [[ -e "/proc/$pid/ns/mnt" ]] || fail "namespace anchor is unavailable"
+  /usr/bin/grep -Fq "/$UNIT" "/proc/$pid/cgroup" || fail "namespace anchor is not managed by $UNIT"
+  [[ $# -gt 0 ]] || fail "namespace command is required"
+  exec /usr/bin/nsenter --mount="/proc/$pid/ns/mnt" -- "$@"
+}
+case "${1:-}" in
+  anchor) [[ $# -eq 1 ]] || fail "anchor accepts no arguments"; anchor ;;
+  enter) shift; enter "$@" ;;
+  *) fail "expected anchor or enter" ;;
+esac

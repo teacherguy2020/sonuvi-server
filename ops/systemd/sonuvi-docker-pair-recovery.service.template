@@ -1,0 +1,15 @@
+# This is the only automatic recovery action. It controls only the named Docker
+# candidate pair, cleans any survivor, and restores API-before-web ordering.
+[Unit]
+Description=Sonuvi Docker candidate pair recovery
+# Do not pull a failed engine back up merely to recover containers.
+After=sonuvi-docker-private-engine.service
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+ExecStart=/opt/sonuvi/docker-production/production-pair-recovery
+TimeoutStartSec=300
+NoNewPrivileges=true
+UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT LD_DEBUG LD_ORIGIN_PATH LD_PROFILE GCONV_PATH BASH_ENV ENV NODE_OPTIONS

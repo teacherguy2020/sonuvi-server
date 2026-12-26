@@ -105,6 +105,27 @@ test('runtime-state preflight detects missing state/configuration, unavailable m
   assert.equal(result.ok, true);
 });
 
+test('runtime-state preflight accepts a read-only protected root while retaining write checks elsewhere', async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'sonuvi-runtime-protected-'));
+  t.after(async () => { await fs.rm(root, { recursive: true, force: true }); });
+  const stateRoot = path.join(root, 'shared');
+  const protectedRoot = path.join(stateRoot, 'protected');
+  for (const relative of ['config', 'data', 'cache', 'protected', 'logs', 'checkpoints']) {
+    await fs.mkdir(path.join(stateRoot, relative), { recursive: true, mode: 0o700 });
+  }
+  await fs.writeFile(path.join(stateRoot, 'config', 'now-playing.config.json'), '{}\n', { mode: 0o600 });
+  const access = async (target, mode) => {
+    if (target === protectedRoot && (mode & 2)) {
+      const error = new Error('read-only protected root');
+      error.code = 'EACCES';
+      throw error;
+    }
+    await fs.access(target, mode);
+  };
+  const result = await inspectReleaseRuntimeState({ stateRoot, access });
+  assert.equal(result.ok, true, result.errors.join('; '));
+});
+
 test('executable lookup searches only PATH entries and rejects unsafe command names', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'sonuvi-runtime-path-'));
   try {

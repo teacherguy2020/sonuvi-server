@@ -6,7 +6,13 @@ import { verifyReleaseArtifact } from '../src/lib/release-artifact.mjs';
 
 const artifactRoot = String(process.env.SONUVI_RELEASE_ROOT || process.cwd()).trim();
 if (!path.isAbsolute(artifactRoot)) throw new Error('SONUVI_RELEASE_ROOT must be an absolute path when set');
-const verified = await verifyReleaseArtifact({ artifactRoot });
+// Native startup uses the default ARM64 admission. Only a container launcher
+// passing this explicit argument selects the architecture of its own runtime.
+const container = process.argv.includes('--container-runtime');
+const verified = await verifyReleaseArtifact({
+  artifactRoot,
+  ...(container && { expectedTarget: { os: 'linux', architecture: process.arch }, allowContainerX64: true }),
+});
 const expected = String(process.env.SONUVI_RELEASE_ID || '').trim();
 if (expected && expected !== verified.releaseId) throw new Error('current release manifest does not match SONUVI_RELEASE_ID');
 const activationStatePath = String(process.env.SONUVI_ACTIVATION_STATE || '').trim();

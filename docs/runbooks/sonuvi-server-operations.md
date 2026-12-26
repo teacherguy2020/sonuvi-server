@@ -173,3 +173,5 @@ rollback procedure (including its persistent inhibit). Never re-enable legacy
 monitoring while Sonuvi owns production ports/state.
 
 *Last reviewed: 2026-10-28 America/Chicago*
+
+For the private Pi5 Docker candidate, see [Docker production packaging and cutover](docker-production-pi5.md). Native installation and activation remain separate.

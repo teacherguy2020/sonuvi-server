@@ -370,3 +370,29 @@ test('release builder refuses a source missing the guided music helper', async (
   t.after(() => fs.rm(parent, { recursive: true, force: true }));
   await assert.rejects(buildReleaseArtifact({ sourceWorktree: source, dependencyRoot: dependencies, outputRoot: path.join(parent, 'release') }), /sonuvi-music-setup|entrypoint/i);
 });
+
+test('AMD64 container artifacts require explicit opt-in and cannot enter native ARM64 staging', async (t) => {
+  const { source, dependencies, parent } = await releaseFixture(t);
+  const target = { os: 'linux', architecture: 'x64' };
+  const opts = {
+    dependencyRoot: dependencies,
+    packageLockPath: path.join(source, 'package-lock.json'),
+    target, nodeVersion: 'v20.19.5', npmVersion: '10.8.2',
+  };
+  await assert.rejects(writeTargetDependencyMetadata(opts), /only linux\/arm64/);
+  await assert.rejects(writeTargetDependencyMetadata({ ...opts, allowContainerX64: true }), /linux\/x64 Sharp/);
+  await write(dependencies, 'node_modules/@img/sharp-linux-x64/package.json', '{"name":"@img/sharp-linux-x64","version":"0.33.5"}');
+  await write(dependencies, 'node_modules/@img/sharp-linux-x64/lib/sharp-linux-x64.node', 'linux x64 fixture');
+  await writeTargetDependencyMetadata({ ...opts, allowContainerX64: true });
+  await assert.rejects(readTargetDependencyMetadata({ dependencyRoot: dependencies }), /only linux\/arm64/);
+  const artifactRoot = path.join(parent, 'release-x64');
+  const built = await buildReleaseArtifact({
+    sourceWorktree: source, outputRoot: artifactRoot, dependencyRoot: dependencies,
+    target, allowContainerX64: true,
+  });
+  await assert.rejects(verifyReleaseArtifact({ artifactRoot }), /only linux\/arm64/);
+  await assert.rejects(verifyReleaseArtifact({ artifactRoot, allowContainerX64: true }), /does not match the verifier target/);
+  assert.equal((await verifyReleaseArtifact({
+    artifactRoot, expectedTarget: target, allowContainerX64: true,
+  })).releaseId, built.releaseId);
+});

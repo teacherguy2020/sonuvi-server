@@ -37,6 +37,10 @@ async function command(binary, args) {
 const sourceWorktree = required('--source-worktree');
 const outputRoot = required('--output-root');
 const targetImage = value('--target-image') || 'node:20.19.5-bookworm-slim';
+const containerArch = value('--container-arch');
+if (containerArch && !['arm64', 'x64'].includes(containerArch)) throw new Error('unsupported container architecture');
+const architecture = containerArch || 'arm64';
+const platform = architecture === 'x64' ? 'linux/amd64' : 'linux/arm64';
 const allowDirtySnapshot = process.argv.includes('--allow-dirty-snapshot');
 if (!path.isAbsolute(outputRoot)) throw new Error('--output-root must be absolute');
 const source = await resolveSourceWorktree({ sourceWorktree });
@@ -53,10 +57,10 @@ await fs.mkdir(outputRoot, { recursive: true, mode: 0o700 });
 
 // Docker Desktop on the M4 runs this Linux/ARM64 image natively. The source
 // mount is read-only; npm writes only the explicitly supplied local output.
-await command('docker', ['pull', '--platform', 'linux/arm64', targetImage]);
+await command('docker', ['pull', '--platform', platform, targetImage]);
 const imageDigest = await command('docker', ['image', 'inspect', '--format', '{{index .RepoDigests 0}}', targetImage]);
-const containerNode = await command('docker', ['run', '--rm', '--platform', 'linux/arm64', targetImage, 'node', '--version']);
-const containerNpm = await command('docker', ['run', '--rm', '--platform', 'linux/arm64', targetImage, 'npm', '--version']);
+const containerNode = await command('docker', ['run', '--rm', '--platform', platform, targetImage, 'node', '--version']);
+const containerNpm = await command('docker', ['run', '--rm', '--platform', platform, targetImage, 'npm', '--version']);
 const uid = typeof process.getuid === 'function' ? String(process.getuid()) : '0';
 const gid = typeof process.getgid === 'function' ? String(process.getgid()) : '0';
 const shell = [
@@ -69,7 +73,7 @@ const shell = [
   'cp -a node_modules /output/node_modules',
 ].join('\n');
 await command('docker', [
-  'run', '--rm', '--platform', 'linux/arm64', '--user', `${uid}:${gid}`,
+  'run', '--rm', '--platform', platform, '--user', `${uid}:${gid}`,
   '-e', 'HOME=/tmp',
   '-e', 'npm_config_cache=/tmp/npm-cache',
   '-v', `${source.root}:/source:ro`,
@@ -80,11 +84,12 @@ await command('docker', [
 const metadata = await writeTargetDependencyMetadata({
   dependencyRoot: outputRoot,
   packageLockPath: path.join(source.root, 'package-lock.json'),
-  target: { os: 'linux', architecture: 'arm64' },
+  target: { os: 'linux', architecture },
+  allowContainerX64: Boolean(containerArch),
   nodeVersion: containerNode,
   npmVersion: containerNpm,
   buildEnvironment: {
-    method: 'docker-linux-arm64',
+    method: `docker-${platform.replace('/', '-')}`,
     image: targetImage,
     imageDigest,
     hostPlatform: process.platform,

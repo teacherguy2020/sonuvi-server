@@ -1,0 +1,8 @@
+**
+!docker/
+!docker/production-api-entrypoint.sh
+!docker/production-web-entrypoint.sh
+!docker/production-api-launcher.mjs
+!docker/production-listener-contract.mjs
+!docker/production-api-state-contract.mjs
+!docker/production-secret-projection.mjs

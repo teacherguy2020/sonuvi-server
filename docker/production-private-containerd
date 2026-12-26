@@ -1,0 +1,28 @@
+#!/bin/bash
+# Root-owned installation artifact. It intentionally starts no host containerd
+# and never reads the distribution's /etc/containerd configuration.
+set -euo pipefail
+unset BASH_ENV ENV CDPATH LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT LD_DEBUG LD_ORIGIN_PATH LD_PROFILE GCONV_PATH NODE_OPTIONS
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+umask 077
+readonly RUNTIME=/opt/sonuvi/docker-production/runtime
+readonly CONTAINERD="$RUNTIME/usr/bin/containerd"
+readonly RUNC="$RUNTIME/usr/bin/runc"
+readonly SHIM="$RUNTIME/usr/bin/containerd-shim-runc-v2"
+readonly CONFIG=/opt/sonuvi/docker-production/private-containerd.toml
+readonly MANIFEST=/opt/sonuvi/docker-production/runtime.sha256
+verify_runtime() {
+  [[ -f "$MANIFEST" && ! -L "$MANIFEST" && $(/usr/bin/stat -c '%u:%a' "$MANIFEST") == 0:444 ]] || { echo 'private Docker runtime manifest is unsafe' >&2; exit 64; }
+  [[ -f "$CONFIG" && ! -L "$CONFIG" && $(/usr/bin/stat -c '%u:%a' "$CONFIG") == 0:444 ]] || { echo 'private containerd config is unsafe' >&2; exit 64; }
+  (cd "$RUNTIME" && /usr/bin/sha256sum --strict --check ../runtime.sha256) >/dev/null || { echo 'private Docker runtime digest verification failed' >&2; exit 64; }
+  [[ -x "$CONTAINERD" && ! -L "$CONTAINERD" && -x "$RUNC" && ! -L "$RUNC" && -x "$SHIM" && ! -L "$SHIM" ]] || { echo 'private containerd, shim, or runc runtime is not staged' >&2; exit 64; }
+}
+readonly ROOT=/var/lib/sonuvi/private-docker/containerd
+readonly STATE=/run/sonuvi-private-docker/containerd
+readonly ADDRESS="$STATE/containerd.sock"
+[[ $# -eq 0 ]] || { echo 'private containerd accepts no arguments' >&2; exit 64; }
+verify_runtime
+install -d -o root -g root -m 0700 "$ROOT" "$STATE"
+# containerd resolves its v2 shim by PATH. Give it only the staged directory;
+# the shim then resolves runc there too, independent of the host PATH.
+exec /usr/bin/env -i PATH="$RUNTIME/usr/bin" HOME=/nonexistent NOTIFY_SOCKET="${NOTIFY_SOCKET:-}" "$CONTAINERD" --config "$CONFIG" --root "$ROOT" --state "$STATE" --address "$ADDRESS"

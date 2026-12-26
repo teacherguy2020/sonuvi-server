@@ -1,0 +1,44 @@
+#!/bin/bash
+# Root-owned installation artifact. Arguments are an exact service contract so
+# neither a default daemon config/socket nor packet-policy flags can leak in.
+set -euo pipefail
+unset BASH_ENV ENV CDPATH LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT LD_DEBUG LD_ORIGIN_PATH LD_PROFILE GCONV_PATH NODE_OPTIONS
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+umask 077
+readonly RUNTIME=/opt/sonuvi/docker-production/runtime
+readonly DOCKERD="$RUNTIME/usr/bin/dockerd"
+readonly CONFIG=/opt/sonuvi/docker-production/private-dockerd.json
+readonly MANIFEST=/opt/sonuvi/docker-production/runtime.sha256
+readonly ROOT=/var/lib/sonuvi/private-docker/engine
+readonly EXEC_ROOT=/run/sonuvi-private-docker/engine
+readonly PIDFILE=/run/sonuvi-private-docker/dockerd.pid
+readonly SOCKET=/run/sonuvi-private-docker/docker.sock
+readonly CONTAINERD=/run/sonuvi-private-docker/containerd/containerd.sock
+readonly -a EXPECTED=(--host="unix://$SOCKET" --bridge=none --iptables=false --ip-forward=false --ip-masq=false --userland-proxy=false --live-restore=false)
+readonly -a DAEMON_ARGS=(--config-file="$CONFIG" --data-root="$ROOT" --exec-root="$EXEC_ROOT" --pidfile="$PIDFILE" --containerd="$CONTAINERD" "${EXPECTED[@]}")
+verify_runtime() {
+  [[ -f "$MANIFEST" && ! -L "$MANIFEST" && $(/usr/bin/stat -c '%u:%a' "$MANIFEST") == 0:444 ]] || { echo 'private Docker runtime manifest is unsafe' >&2; exit 64; }
+  [[ -f "$CONFIG" && ! -L "$CONFIG" && $(/usr/bin/stat -c '%u:%a' "$CONFIG") == 0:444 ]] || { echo 'private dockerd config is unsafe' >&2; exit 64; }
+  (cd "$RUNTIME" && /usr/bin/sha256sum --strict --check ../runtime.sha256) >/dev/null || { echo 'private Docker runtime digest verification failed' >&2; exit 64; }
+  [[ -x "$DOCKERD" && ! -L "$DOCKERD" ]] || { echo 'private dockerd runtime is not staged' >&2; exit 64; }
+}
+validate() {
+  # This is a real staged dockerd parse, not a JSON-only check. Keep all
+  # packet/bridge flags out of private-dockerd.json: these CLI args are their
+  # sole source, so Docker 26 cannot reject duplicate daemon options.
+  /usr/bin/env -i PATH="$RUNTIME/usr/bin" HOME=/nonexistent NOTIFY_SOCKET="${NOTIFY_SOCKET:-}" "$DOCKERD" --validate "${DAEMON_ARGS[@]}"
+}
+if [[ $# -eq 1 && $1 == --validate ]]; then
+  verify_runtime
+  validate
+  exit 0
+fi
+[[ "$*" == "${EXPECTED[*]}" ]] || { echo 'private dockerd arguments do not match the reviewed contract' >&2; exit 64; }
+verify_runtime
+[[ -S "$CONTAINERD" ]] || { echo 'private dockerd runtime is not staged or containerd is unavailable' >&2; exit 64; }
+install -d -o root -g root -m 0700 "$ROOT" "$EXEC_ROOT"
+rm -f "$PIDFILE" "$SOCKET"
+# --config-file prevents /etc/docker/daemon.json from participating. The
+# private state, exec root, pidfile, containerd socket and API socket are all
+# explicit. bridge/NAT/forwarding/userland proxy remain disabled.
+exec /usr/bin/env -i PATH="$RUNTIME/usr/bin" HOME=/nonexistent NOTIFY_SOCKET="${NOTIFY_SOCKET:-}" "$DOCKERD" "${DAEMON_ARGS[@]}"

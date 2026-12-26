@@ -25,6 +25,8 @@ const sourceWorktree = required('--source-worktree');
 const outputRoot = required('--output-root');
 const dependencyRoot = required('--dependency-root');
 const allowDirtySnapshot = process.argv.includes('--allow-dirty-snapshot');
+const containerArch = value('--container-arch');
+if (containerArch && !['arm64', 'x64'].includes(containerArch)) throw new Error('unsupported container architecture');
 const production = process.argv.includes('--production');
 if (production && allowDirtySnapshot) throw new Error('production releases cannot use development-only dirty snapshots');
 
@@ -37,6 +39,7 @@ const result = await buildReleaseArtifact({
   sourceWorktree,
   outputRoot,
   dependencyRoot,
+  ...(containerArch && { target: { os: 'linux', architecture: containerArch }, allowContainerX64: true }),
   allowDirtySnapshot,
   approvedUntracked: values('--approved-untracked'),
   buildTimestamp: value('--build-timestamp') || new Date().toISOString(),
