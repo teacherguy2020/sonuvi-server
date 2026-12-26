@@ -14,8 +14,7 @@ Group=root
 ExecStart=/opt/sonuvi/docker-production/production-private-runtime-namespace enter /opt/sonuvi/docker-production/production-private-containerd
 Restart=on-failure
 RestartSec=3
-RuntimeDirectory=sonuvi-private-docker
-RuntimeDirectoryMode=0700
+# The namespace anchor owns the shared RuntimeDirectory for its full lifetime.
 UMask=0077
 # runc needs to drop to the configured non-root UID under NoNewPrivileges.
 AmbientCapabilities=CAP_SETUID

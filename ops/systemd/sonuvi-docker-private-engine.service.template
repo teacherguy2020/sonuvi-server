@@ -24,8 +24,7 @@ ExecStartPost=/opt/sonuvi/docker-production/private-docker-cli version --format 
 ExecReload=/bin/kill -HUP $MAINPID
 Restart=on-failure
 RestartSec=3
-RuntimeDirectory=sonuvi-private-docker
-RuntimeDirectoryMode=0700
+# The namespace anchor owns the shared RuntimeDirectory for its full lifetime.
 UMask=0077
 Delegate=yes
 TasksMax=infinity

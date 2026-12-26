@@ -107,7 +107,9 @@ ambient CAP_SETUID for the non-root OCI user transition and retains
 NoNewPrivileges; neither Compose role gains a capability. This makes the private overlay mounts
 visible to both runtime processes without propagating them to the host; do not
 replace this with `JoinsNamespaceOf`, which is not relied upon for mount
-namespace sharing. If the namespace anchor or containerd disappears, `BindsTo=`
+namespace sharing. The anchor alone owns `/run/sonuvi-private-docker` so
+stopping either daemon does not remove its PID file or the other daemon's
+runtime state. If the namespace anchor or containerd disappears, `BindsTo=`
 stops the dependent runtime process before systemd's existing restart/failure
 handling can recreate it. It rejects
 alternate arguments and endpoints and executes with exactly the endpoint and

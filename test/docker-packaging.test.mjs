@@ -165,6 +165,8 @@ test('installed host helpers have no checkout imports and the restart proxy expo
   assert.match(engineUnit, /Requires=sonuvi-docker-private-containerd\.service/);
   assert.match(namespaceUnit, /^Type=notify$/m);
   assert.match(namespaceUnit, /^NotifyAccess=all$/m);
+  assert.match(namespaceUnit, /^RuntimeDirectory=sonuvi-private-docker$/m);
+  assert.match(namespaceUnit, /^RuntimeDirectoryMode=0700$/m);
   assert.match(namespaceWrapper, /systemd-notify --ready/);
   assert.match(namespaceUnit, /PrivateMounts=true/);
   assert.match(namespaceUnit, /ProtectSystem=strict/);
@@ -183,6 +185,7 @@ test('installed host helpers have no checkout imports and the restart proxy expo
     assert.match(unit, /BindsTo=[^\n]*sonuvi-docker-private-runtime-namespace\.service/);
     assert.match(unit, /PrivateMounts=true/);
     assert.match(unit, /production-private-runtime-namespace enter/);
+    assert.doesNotMatch(unit, /^RuntimeDirectory(?:Mode)?=/m);
   }
   assert.match(containerdUnit, /^AmbientCapabilities=CAP_SETUID$/m);
   assert.match(containerdUnit, /^NoNewPrivileges=true$/m);
