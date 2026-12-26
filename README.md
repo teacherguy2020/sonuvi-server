@@ -71,6 +71,13 @@ Source/library, playback engine, renderer, controller and playback authority are
 - [Audio quality, evidence and transcoding](./docs/wiki-source/audio-quality-transcoding.md)
 - [Deployment, storage and security](./docs/wiki-source/deployment-storage.md)
 
+## Deployment methods
+
+- **Native Linux ARM64:** use the existing signed [guided installer](./docs/runbooks/public-ios-installer.md) and signed upgrades. Sonuvi for iOS can guide a native installation.
+- **Docker (release candidate work):** see the [Docker deployment guide and test matrix](./docs/runbooks/docker-deployment.md). The existing Pi5 profile is site-specific; a passing image smoke test does not make it a general-purpose installer.
+
+Both use the same Server source. The native app does not need a separate build to connect to an existing Docker-hosted Server.
+
 ## Public guided installer preview
 
 Signed Linux ARM64 installation packages are available in [GitHub Releases](https://github.com/teacherguy2020/sonuvi-server/releases).
