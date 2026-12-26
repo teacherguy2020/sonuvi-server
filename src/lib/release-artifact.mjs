@@ -464,13 +464,17 @@ function assertNoMacNativeArtifacts(artifacts) {
   }
 }
 
-function assertTarget(target) {
+function assertTarget(target, { allowContainerX64 = false } = {}) {
   const osName = text(target?.os || target?.platform);
   const architecture = text(target?.architecture || target?.arch);
-  if (osName !== TARGET_PLATFORM.os || architecture !== TARGET_PLATFORM.architecture) {
+  if (osName !== TARGET_PLATFORM.os || (architecture !== TARGET_PLATFORM.architecture && !(allowContainerX64 && architecture === 'x64'))) {
     throw new Error(`only ${TARGET_PLATFORM.os}/${TARGET_PLATFORM.architecture} target dependencies are accepted`);
   }
   return { os: osName, architecture };
+}
+
+function hasTargetSharp(native, { architecture }) {
+  return native.some((entry) => new RegExp('sharp-linux-' + architecture + '(?:-[0-9.]+)?[.]node$').test(entry));
 }
 
 export async function resolveSourceWorktree({ sourceWorktree, expectedProject = 'now-playing' } = {}) {
@@ -620,12 +624,13 @@ export async function createTargetDependencyMetadata({
   dependencyRoot,
   packageLockPath,
   target = TARGET_PLATFORM,
+  allowContainerX64 = false,
   nodeVersion,
   npmVersion,
   buildEnvironment = {},
 } = {}) {
   const root = await ensureDirectory(assertAbsolutePath(dependencyRoot, 'dependency root'), 'dependency root');
-  const targetInfo = assertTarget(target);
+  const targetInfo = assertTarget(target, { allowContainerX64 });
   const nodeModules = await ensureDirectory(path.join(root, 'node_modules'), 'dependency node_modules');
   const lockPath = assertAbsolutePath(packageLockPath, 'package lock path');
   const lockHash = sha256(await fs.readFile(lockPath));
@@ -635,9 +640,9 @@ export async function createTargetDependencyMetadata({
   assertNoMacNativeArtifacts(native);
   // Sharp 0.35+ version-suffixes its platform binary (for example
   // sharp-linux-arm64-0.35.5.node); older supported bundles used the
-  // unsuffixed name. Accept both while retaining the ARM64-only constraint.
-  if (packages.some((entry) => entry.name === 'sharp') && !native.some((entry) => /sharp-linux-arm64(?:-[0-9.]+)?\.node$/.test(entry))) {
-    throw new Error('linux/arm64 Sharp native artifact is missing from target dependencies');
+  // unsuffixed name. Accept both for the explicitly selected target.
+  if (packages.some((entry) => entry.name === 'sharp') && !hasTargetSharp(native, targetInfo)) {
+    throw new Error(`linux/${targetInfo.architecture} Sharp native artifact is missing from target dependencies`);
   }
   return Object.freeze({
     contract: TARGET_DEPENDENCIES_CONTRACT,
@@ -660,7 +665,7 @@ export async function writeTargetDependencyMetadata(options = {}) {
   return metadata;
 }
 
-export async function readTargetDependencyMetadata({ dependencyRoot, packageLockSha256 } = {}) {
+export async function readTargetDependencyMetadata({ dependencyRoot, packageLockSha256, allowContainerX64 = false } = {}) {
   const root = await ensureDirectory(assertAbsolutePath(dependencyRoot, 'dependency root'), 'dependency root');
   let metadata;
   try {
@@ -669,7 +674,7 @@ export async function readTargetDependencyMetadata({ dependencyRoot, packageLock
     throw new Error('target dependency metadata is missing or invalid');
   }
   if (metadata?.contract !== TARGET_DEPENDENCIES_CONTRACT) throw new Error('target dependency metadata contract is invalid');
-  assertTarget(metadata.target);
+  const targetInfo = assertTarget(metadata.target, { allowContainerX64 });
   if (!text(metadata.nodeVersion) || !text(metadata.npmVersion)) throw new Error('target dependency metadata lacks Node or npm version');
   if (packageLockSha256 && metadata.packageLockSha256 !== packageLockSha256) {
     throw new Error('target dependency metadata does not match the selected package-lock hash');
@@ -682,8 +687,8 @@ export async function readTargetDependencyMetadata({ dependencyRoot, packageLock
   }
   const native = await nativeArtifacts(nodeModules);
   assertNoMacNativeArtifacts(native);
-  if (packages.some((entry) => entry.name === 'sharp') && !native.some((entry) => /sharp-linux-arm64(?:-[0-9.]+)?\.node$/.test(entry))) {
-    throw new Error('target dependency tree lacks the required linux/arm64 Sharp binary');
+  if (packages.some((entry) => entry.name === 'sharp') && !hasTargetSharp(native, targetInfo)) {
+    throw new Error(`target dependency tree lacks the required linux/${targetInfo.architecture} Sharp binary`);
   }
   return Object.freeze({ root, nodeModules, metadata, packages, files, native });
 }
@@ -783,6 +788,7 @@ export async function buildReleaseArtifact({
   allowDirtySnapshot = false,
   approvedUntracked = [],
   target = TARGET_PLATFORM,
+  allowContainerX64 = false,
   buildTimestamp = new Date().toISOString(),
   builderVersion = 'sonuvi-h3-local',
   expectedProject = 'now-playing',
@@ -802,8 +808,8 @@ export async function buildReleaseArtifact({
       expectedProject,
     });
     const packageLockSha256 = sha256(await fs.readFile(path.join(snapshot.root, 'package-lock.json')));
-    const dependencies = await readTargetDependencyMetadata({ dependencyRoot, packageLockSha256 });
-    const targetInfo = assertTarget(target);
+    const dependencies = await readTargetDependencyMetadata({ dependencyRoot, packageLockSha256, allowContainerX64 });
+    const targetInfo = assertTarget(target, { allowContainerX64 });
     if (canonicalJson(targetInfo) !== canonicalJson(dependencies.metadata.target)) {
       throw new Error('target dependency metadata does not match requested target platform');
     }
@@ -948,19 +954,19 @@ function sameInventory(expected, actual) {
   return canonicalJson(expected) === canonicalJson(actual);
 }
 
-function assertManifestShape(manifest) {
+function assertManifestShape(manifest, { allowContainerX64 }) {
   if (manifest?.contract !== RELEASE_MANIFEST_CONTRACT || manifest?.manifestVersion !== 1) {
     throw new Error('release manifest contract is invalid');
   }
   if (!/^sonuvi-[a-f0-9]{64}$/.test(String(manifest.releaseId || ''))) throw new Error('release manifest release ID is invalid');
-  assertTarget(manifest.target);
+  assertTarget(manifest.target, { allowContainerX64 });
   if (!Array.isArray(manifest.files) || !Array.isArray(manifest.publicAssets?.inventory)) {
     throw new Error('release manifest inventories are missing');
   }
   if (!Array.isArray(manifest.compatibleCatalogSchemas?.browseIndex)) throw new Error('release manifest catalog compatibility is missing');
 }
 
-export async function verifyReleaseArtifact({ artifactRoot, expectedTarget = TARGET_PLATFORM } = {}) {
+export async function verifyReleaseArtifact({ artifactRoot, expectedTarget = TARGET_PLATFORM, allowContainerX64 = false } = {}) {
   const root = await ensureDirectory(assertAbsolutePath(artifactRoot, 'release artifact root'), 'release artifact root');
   let manifest;
   try {
@@ -968,8 +974,8 @@ export async function verifyReleaseArtifact({ artifactRoot, expectedTarget = TAR
   } catch {
     throw new Error('release manifest is missing or invalid JSON');
   }
-  assertManifestShape(manifest);
-  const target = assertTarget(expectedTarget);
+  assertManifestShape(manifest, { allowContainerX64 });
+  const target = assertTarget(expectedTarget, { allowContainerX64 });
   if (canonicalJson(target) !== canonicalJson({ os: manifest.target.os, architecture: manifest.target.architecture })) {
     throw new Error('release target does not match the verifier target');
   }
@@ -1002,8 +1008,8 @@ export async function verifyReleaseArtifact({ artifactRoot, expectedTarget = TAR
   if (inventoryHash(packages) !== manifest.dependencies.packageInventoryHash || inventoryHash(dependencyFiles) !== manifest.dependencies.dependencyFilesHash) {
     throw new Error('release dependency inventory does not match its manifest');
   }
-  if (packages.some((entry) => entry.name === 'sharp') && !native.some((entry) => /sharp-linux-arm64(?:-[0-9.]+)?\.node$/.test(entry))) {
-    throw new Error('release dependency tree lacks the required linux/arm64 Sharp binary');
+  if (packages.some((entry) => entry.name === 'sharp') && !hasTargetSharp(native, target)) {
+    throw new Error(`release dependency tree lacks the required linux/${target.architecture} Sharp binary`);
   }
   void dependencyRoot;
   const publicRoot = path.join(root, 'public');

@@ -11,5 +11,5 @@ fail() { echo "production API container refused to start: $*" >&2; exit 64; }
 [ "${SONUVI_SERVICE_RESTART_POLICY:-}" = sonuvi-docker-host-proxy-v1 ] || fail 'host restart proxy policy is required'
 [ "${SONUVI_RESTART_PROXY_SOCKET:-}" = /run/sonuvi-restart/restart.sock ] || fail 'host restart proxy socket must be fixed'
 [ -r /var/lib/sonuvi/docker-activation/release-activation-state.json ] || fail 'root-controlled activation checkpoint is unreadable'
-node /app/scripts/verify-current-release.mjs
+node /app/scripts/verify-current-release.mjs --container-runtime
 exec node /usr/local/lib/sonuvi/production-api-launcher.mjs

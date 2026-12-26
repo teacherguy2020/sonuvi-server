@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.4
 #
-# Production candidate only. Build this image from a manager-verified, ARM64
+# Production candidate only. Build this image from a manager-verified, target-matched
 # immutable release artifact supplied as the named `sonuvi-release` context;
 # never build it from a mutable checkout or from the local rehearsal Dockerfile.
 # The default major must match the reviewed release target; changing it requires
@@ -47,7 +47,7 @@ ENV NODE_ENV=production \
 
 WORKDIR /app
 # `sonuvi-release` must be a verified artifact directory containing its
-# release-manifest.json, public/ assets, and ARM64 node_modules. BuildKit named
+# release-manifest.json, public/ assets, and target-matched node_modules. BuildKit named
 # contexts make an accidental checkout copy impossible. The signed release
 # inventory covers every payload byte and symlink target; permissions and owner
 # are deliberately normalized below so owner-only Mac staging cannot smuggle a

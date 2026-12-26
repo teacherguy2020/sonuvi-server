@@ -10,6 +10,6 @@ fail() { echo "production web container refused to start: $*" >&2; exit 64; }
 [ "${SONUVI_LOCAL_HTTPS_ENABLED:-}" = 1 ] || fail 'native web local HTTPS must remain enabled'
 [ "${SONUVI_FRESH_BROWSER_HTTPS:-}" = 0 ] || fail 'native web fresh browser HTTPS must remain disabled'
 [ -r /var/lib/sonuvi/docker-activation/release-activation-state.json ] || fail 'root-controlled activation checkpoint is unreadable'
-node /app/scripts/verify-current-release.mjs
+node /app/scripts/verify-current-release.mjs --container-runtime
 node /usr/local/lib/sonuvi/production-listener-contract.mjs web
 exec node /app/scripts/serve-public-web.mjs

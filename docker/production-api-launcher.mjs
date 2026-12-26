@@ -29,7 +29,7 @@ const run = (script, args = []) => new Promise((resolve, reject) => {
 try {
   await run('/usr/local/lib/sonuvi/production-listener-contract.mjs', ['api']);
   await run('/usr/local/lib/sonuvi/production-api-state-contract.mjs');
-  await run('/app/scripts/verify-release-runtime.mjs', ['--require-remote-playback']);
+  await run('/app/scripts/verify-release-runtime.mjs', ['--container-runtime', '--require-remote-playback']);
 } catch (error) { fail(error.message); }
 const child = spawn(process.execPath, ['moode-nowplaying-api.mjs'], { cwd: '/app', env: environment, stdio: 'inherit' });
 child.once('error', error => fail(error.message));

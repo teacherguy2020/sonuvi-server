@@ -31,7 +31,13 @@ function absolute(value, label) {
 }
 
 const artifactRoot = absolute(value('--release-root') || process.env.SONUVI_RELEASE_ROOT || process.cwd(), 'release root');
-const verified = await verifyReleaseArtifact({ artifactRoot });
+// Native startup uses the default ARM64 admission. Only a container launcher
+// passing this explicit argument selects the architecture of its own runtime.
+const container = process.argv.includes('--container-runtime');
+const verified = await verifyReleaseArtifact({
+  artifactRoot,
+  ...(container && { expectedTarget: { os: 'linux', architecture: process.arch }, allowContainerX64: true }),
+});
 const runtime = assertReleaseTargetRuntime({ manifest: verified.manifest });
 const skipExecutables = process.argv.includes('--skip-external-executables');
 const requireState = process.argv.includes('--require-runtime-state');
