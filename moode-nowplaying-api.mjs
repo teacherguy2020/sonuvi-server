@@ -9530,6 +9530,7 @@ if (!RUNTIME_CAPABILITIES.rehearsal) {
 }
 
 const configRouteHandles = registerAllConfigRoutes(app, {
+  mpdFileToLocalPath,
   authorizeControllerDispatch,
   getBrowseIndex: (...args) => getBrowseIndex(...args),
   requireTrackKey,

@@ -117,6 +117,7 @@ export function registerAllConfigRoutes(app, deps) {
   });
 
   registerConfigLibraryHealthReadRoutes(app, {
+    mpdFileToLocalPath: deps.mpdFileToLocalPath,
     requireTrackKey: deps.requireTrackKey,
     mpdQueryRaw: deps.mpdQueryRaw,
     getRatingForFile: deps.getRatingForFile,
