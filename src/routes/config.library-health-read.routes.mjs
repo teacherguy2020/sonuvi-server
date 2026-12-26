@@ -55,6 +55,20 @@ async function resolveLocalFolderPath(folder) {
   return resolveLocalMusicPath(folder);
 }
 
+export async function resolveAlbumAddedTimestamp({ folder, mpdFileToLocalPath, remoteTimestamp, sequence }) {
+  try {
+    const safeRelative = typeof folder === 'string' && folder.split('/').every(part => part && part !== '.' && part !== '..');
+    const mounted = safeRelative ? mpdFileToLocalPath?.(folder) : '';
+    for (const candidate of [mounted, await resolveLocalFolderPath(folder)]) {
+      if (!candidate) continue;
+      const stat = await fs.stat(candidate).catch(() => null);
+      const time = Number(stat?.birthtimeMs || stat?.mtimeMs || 0);
+      if (stat?.isDirectory() && Number.isFinite(time) && time > 0) return time;
+    }
+  } catch (_) {}
+  return Number.isFinite(remoteTimestamp) && remoteTimestamp > 0 ? remoteTimestamp : Number(sequence || 0);
+}
+
 async function sshBashLc({ user, host, script, timeoutMs = 20000, maxBuffer = 10 * 1024 * 1024 }) {
   return execFileP('ssh', [...sshArgsFor(user, host), 'bash', '-lc', shQuoteArg(String(script || ''))], {
     timeout: timeoutMs,
@@ -731,24 +745,12 @@ export function registerConfigLibraryHealthReadRoutes(app, deps) {
           : (artists.length > 1 ? 'Various Artists' : 'Unknown Artist');
         const albumName = String(row.album || '').trim() || leafName(row.folder);
 
-        let addedTs = 0;
-        try {
-          const localFolder = await resolveLocalFolderPath(row.folder);
-          if (localFolder) {
-            const st = await fs.stat(localFolder);
-            addedTs = Number(st?.birthtimeMs || st?.mtimeMs || 0) || 0;
-          }
-        } catch (_) {}
-
-        if (!(Number.isFinite(addedTs) && addedTs > 0)) {
-          const remoteTs = Number(remoteMtimeBySample.get(String(row.sampleFile || '').trim()) || 0);
-          if (Number.isFinite(remoteTs) && remoteTs > 0) addedTs = remoteTs;
-        }
-
-        // Last fallback when timestamps are unavailable: preserve MPD discovery order.
-        if (!(Number.isFinite(addedTs) && addedTs > 0)) {
-          addedTs = Number(row.seq || 0);
-        }
+        const addedTs = await resolveAlbumAddedTimestamp({
+          folder: row.folder,
+          mpdFileToLocalPath: deps.mpdFileToLocalPath,
+          remoteTimestamp: remoteMtimeBySample.get(String(row.sampleFile || '').trim()),
+          sequence: row.seq,
+        });
 
         return {
           folder: row.folder,
