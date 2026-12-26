@@ -12,7 +12,7 @@ const uid = Number(args.get('--uid')), gid = Number(args.get('--gid'));
 const fail = message => { process.stderr.write(`API projection refused: ${message}\n`); process.exit(64); };
 if (!allowlist || !output || !path.isAbsolute(allowlist) || !path.isAbsolute(output) || uid !== 0 || gid !== 980) fail('projection owner must be root:980 exactly');
 let names;
-try { names = (await fs.readFile(allowlist, 'utf8')).split(/\r?\n/).map(line => line.trim()).filter(Boolean); } catch { fail('allowlist is unreadable'); }
+try { names = (await fs.readFile(allowlist, 'utf8')).split(/\r?\n/).map(line => line.trim()).filter(line => line && !line.startsWith('#')); } catch { fail('allowlist is unreadable'); }
 if (!names.length || names.length > 512 || names.some(name => !/^[A-Z][A-Z0-9_]{0,127}$/.test(name))) fail('allowlist is invalid');
 const selected = {};
 const forbidden = name => name === 'PATH' || name === 'NODE_OPTIONS' || name === 'NODE_PATH' || name.startsWith('LD_') || name.startsWith('DYLD_');

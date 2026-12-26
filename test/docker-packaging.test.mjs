@@ -88,6 +88,14 @@ test('root-side API projection rejects non-root ownership and loader-variable in
   assert.equal(await fs.stat(output).then(() => true, () => false), false);
 });
 
+test('tracked projection allowlist accepts comments and reaches required-input validation', async () => {
+  await assert.rejects(execute(process.execPath, [
+    path.join(root, 'docker/production-secret-projection.mjs'),
+    '--allowlist', path.join(root, 'ops/docker/docker-api-projection.allowlist'),
+    '--output', '/unused-sonuvi-projection-test.json', '--uid', '0', '--gid', '980',
+  ], { env: {} }), /required MOBILE_API_ENABLED is absent/);
+});
+
 test('production startup order, mount scope, and host-only Avahi lifecycle stay constrained', async () => {
   const [dockerfile, compose, webEntrypoint, launcher, avahi] = await Promise.all([
     read('Dockerfile.production'), read('compose.production.yaml'), read('docker/production-web-entrypoint.sh'),
