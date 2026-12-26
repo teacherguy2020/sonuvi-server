@@ -66,8 +66,11 @@ Install these root-owned files outside the image:
 
 - `sonuvi-docker-private-engine.service` from
   `ops/systemd/sonuvi-docker-private-engine.service.template`;
+- `sonuvi-docker-private-runtime-namespace.service` from
+  `ops/systemd/sonuvi-docker-private-runtime-namespace.service.template`;
 - `sonuvi-docker-restart.socket`, API, web, projection, proxy, and Avahi units
   from their templates;
+- the root-owned executable `/opt/sonuvi/docker-production/production-private-runtime-namespace`;
 - the root-owned executable `/opt/sonuvi/docker-production/production-private-containerd`
   and its `sonuvi-docker-private-containerd.service` unit;
 - the root-owned executable `/opt/sonuvi/docker-production/production-private-engine`;
@@ -94,7 +97,19 @@ file).
 
 The engine has independent containerd/engine data roots, runtime state,
 containerd socket, Docker socket and pidfile under only
-`/var/lib/sonuvi/private-docker` and `/run/sonuvi-private-docker`. It rejects
+`/var/lib/sonuvi/private-docker` and `/run/sonuvi-private-docker`. A third,
+root-only `sonuvi-docker-private-runtime-namespace.service` holds the one
+hardened mount namespace shared by containerd and dockerd. The two runtime
+units bind to it and explicitly enter its PID-validated mount namespace before
+executing their unchanged wrappers. The anchor signals readiness only after
+writing and checking its root-only PID file. The containerd unit supplies
+ambient CAP_SETUID for the non-root OCI user transition and retains
+NoNewPrivileges; neither Compose role gains a capability. This makes the private overlay mounts
+visible to both runtime processes without propagating them to the host; do not
+replace this with `JoinsNamespaceOf`, which is not relied upon for mount
+namespace sharing. If the namespace anchor or containerd disappears, `BindsTo=`
+stops the dependent runtime process before systemd's existing restart/failure
+handling can recreate it. It rejects
 alternate arguments and endpoints and executes with exactly the endpoint and
 containment contract. `private-dockerd.json` is intentionally `{}`: the six
 network/isolation settings below have **one source only**, the dockerd argv, so
@@ -117,9 +132,12 @@ userland proxy all remain disabled and no firewall/forwarding command is run.
 Docker and the separately supervised containerd both need delegated cgroups
 and mount/namespace operations for the private overlay snapshotter and OCI
 shim. Both units therefore use `Delegate=yes`, unlimited task accounting, and
-`ProtectControlGroups=false`, while `ProtectSystem=strict` still permits writes
-only below the private state/runtime roots. This is an assessed exception for
-container runtime operation, not a host-path or packet-policy exception. Their
+`ProtectControlGroups=false`. The shared anchor retains `ProtectSystem=strict`
+with writable paths for the two private runtime roots and only the existing
+writable Compose sources: config, data, cache, logs, Last.fm, and Podcasts.
+Use those canonical production paths for these binds. The anchor waits for
+both music mounts before admitting the runtime; the general music and protected
+trees are not writable. Their
 wrappers clear loader/shell/Node injection variables and units use
 `UnsetEnvironment=` for the same names; no broad mount, host PATH fallback, or
 loader override is added. Its `ExecStartPost` proves `version` through the exact private socket
@@ -172,7 +190,7 @@ any fixture input at `/opt/sonuvi`,
 export FIXTURE=/var/tmp/sonuvi-docker-fixture-$(date +%s)
 sudo install -d -o root -g root -m 0700 "$FIXTURE"/{stage,state,run,config,data,cache,logs,music,protected/ssh,protected/metadata-ssh,protected/integrations/lastfm,docker-activation,projection}
 sudo install -d -o root -g root -m 0755 "$FIXTURE/root/etc/systemd/system"
-sudo install -m 0555 docker/production-private-containerd docker/production-private-engine docker/production-compose-supervisor.mjs docker/production-pair-recovery "$FIXTURE/stage/"
+sudo install -m 0555 docker/production-private-runtime-namespace docker/production-private-containerd docker/production-private-engine docker/production-compose-supervisor.mjs docker/production-pair-recovery "$FIXTURE/stage/"
 sudo install -m 0555 docker/production-private-docker-cli "$FIXTURE/stage/private-docker-cli"
 sudo install -m 0444 docker/private-{containerd.toml,dockerd.json} compose.production.yaml "$FIXTURE/stage/"
 sudo cp ops/systemd/sonuvi-docker-*.service.template "$FIXTURE/root/etc/systemd/system/"

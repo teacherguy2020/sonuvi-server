@@ -3,8 +3,9 @@
 # used in ExecStart and no stock daemon/default configuration is consulted.
 [Unit]
 Description=Sonuvi private Docker engine (production candidate only)
-After=local-fs.target network-pre.target sonuvi-docker-private-containerd.service
-Requires=sonuvi-docker-private-containerd.service
+After=local-fs.target network-pre.target sonuvi-docker-private-containerd.service sonuvi-docker-private-runtime-namespace.service
+Requires=sonuvi-docker-private-containerd.service sonuvi-docker-private-runtime-namespace.service
+BindsTo=sonuvi-docker-private-containerd.service sonuvi-docker-private-runtime-namespace.service
 Before=sonuvi-docker-api-projection.service sonuvi-docker-api.service
 Wants=network-pre.target
 
@@ -16,7 +17,7 @@ Environment=DOCKER_HOST=unix:///run/sonuvi-private-docker/docker.sock
 Environment=DOCKER_CONTEXT=
 Environment=DOCKER_CONFIG=/var/lib/sonuvi/private-docker/client
 ExecStartPre=/opt/sonuvi/docker-production/production-private-engine --validate
-ExecStart=/opt/sonuvi/docker-production/production-private-engine --host=unix:///run/sonuvi-private-docker/docker.sock --bridge=none --iptables=false --ip-forward=false --ip-masq=false --userland-proxy=false --live-restore=false
+ExecStart=/opt/sonuvi/docker-production/production-private-runtime-namespace enter /opt/sonuvi/docker-production/production-private-engine --host=unix:///run/sonuvi-private-docker/docker.sock --bridge=none --iptables=false --ip-forward=false --ip-masq=false --userland-proxy=false --live-restore=false
 # dockerd notify readiness alone is insufficient: prove the exact private API
 # endpoint responds through the fixed private client before dependents run.
 ExecStartPost=/opt/sonuvi/docker-production/private-docker-cli version --format {{.Server.Version}}
@@ -30,6 +31,7 @@ Delegate=yes
 TasksMax=infinity
 NoNewPrivileges=true
 UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT LD_DEBUG LD_ORIGIN_PATH LD_PROFILE GCONV_PATH BASH_ENV ENV NODE_OPTIONS
+PrivateMounts=true
 PrivateTmp=true
 ProtectHome=true
 ProtectSystem=strict

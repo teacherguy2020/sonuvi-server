@@ -139,13 +139,13 @@ test('production startup order, mount scope, and host-only Avahi lifecycle stay 
 
 
 test('installed host helpers have no checkout imports and the restart proxy exposes only an authenticated scoped contract', async t => {
-  const [avahiSource, proxySource, avahiUnit, proxyUnit, apiUnit, webUnit, socketUnit, engineUnit, projectionUnit, containerdUnit, engineWrapper, containerdWrapper, cliWrapper, supervisor, pairRecovery, allowlist, runtimeManifest, dockerdConfig] = await Promise.all([
+  const [avahiSource, proxySource, avahiUnit, proxyUnit, apiUnit, webUnit, socketUnit, engineUnit, projectionUnit, containerdUnit, namespaceUnit, engineWrapper, containerdWrapper, namespaceWrapper, cliWrapper, supervisor, pairRecovery, allowlist, runtimeManifest, dockerdConfig] = await Promise.all([
     read('docker/production-avahi-entrypoint.mjs'), read('docker/production-restart-proxy.mjs'),
     read('ops/systemd/sonuvi-docker-avahi.service.template'), read('ops/systemd/sonuvi-docker-restart-proxy.service.template'),
     read('ops/systemd/sonuvi-docker-api.service.template'), read('ops/systemd/sonuvi-docker-web.service.template'),
     read('ops/systemd/sonuvi-docker-restart.socket.template'), read('ops/systemd/sonuvi-docker-private-engine.service.template'),
-    read('ops/systemd/sonuvi-docker-api-projection.service.template'), read('ops/systemd/sonuvi-docker-private-containerd.service.template'),
-    read('docker/production-private-engine'), read('docker/production-private-containerd'), read('docker/production-private-docker-cli'), read('docker/production-compose-supervisor.mjs'), read('docker/production-pair-recovery'),
+    read('ops/systemd/sonuvi-docker-api-projection.service.template'), read('ops/systemd/sonuvi-docker-private-containerd.service.template'), read('ops/systemd/sonuvi-docker-private-runtime-namespace.service.template'),
+    read('docker/production-private-engine'), read('docker/production-private-containerd'), read('docker/production-private-runtime-namespace'), read('docker/production-private-docker-cli'), read('docker/production-compose-supervisor.mjs'), read('docker/production-pair-recovery'),
     read('ops/docker/docker-api-projection.allowlist'), read('ops/docker/private-runtime.sha256.example'), read('docker/private-dockerd.json'),
   ]);
   for (const source of [avahiSource, proxySource]) assert.doesNotMatch(source, /from ['"]\.{1,2}\//);
@@ -159,11 +159,37 @@ test('installed host helpers have no checkout imports and the restart proxy expo
   assert.match(socketUnit, /RemoveOnStop=false/);
   assert.match(projectionUnit, /EnvironmentFile=\/var\/lib\/sonuvi\/protected\/restart-proxy\.env/);
   assert.match(engineUnit, /ExecStartPre=\/opt\/sonuvi\/docker-production\/production-private-engine --validate/);
-  assert.match(engineUnit, /ExecStart=\/opt\/sonuvi\/docker-production\/production-private-engine/);
+  assert.match(engineUnit, /ExecStart=\/opt\/sonuvi\/docker-production\/production-private-runtime-namespace enter \/opt\/sonuvi\/docker-production\/production-private-engine/);
   assert.match(engineUnit, /ExecStartPost=\/opt\/sonuvi\/docker-production\/private-docker-cli version/);
   assert.match(engineUnit, /--bridge=none --iptables=false --ip-forward=false --ip-masq=false --userland-proxy=false --live-restore=false/);
   assert.match(engineUnit, /Requires=sonuvi-docker-private-containerd\.service/);
-  assert.match(containerdUnit, /ExecStart=\/opt\/sonuvi\/docker-production\/production-private-containerd/);
+  assert.match(namespaceUnit, /^Type=notify$/m);
+  assert.match(namespaceUnit, /^NotifyAccess=all$/m);
+  assert.match(namespaceWrapper, /systemd-notify --ready/);
+  assert.match(namespaceUnit, /PrivateMounts=true/);
+  assert.match(namespaceUnit, /ProtectSystem=strict/);
+  assert.match(namespaceUnit, /NoNewPrivileges=true/);
+  assert.match(namespaceUnit, /Delegate=yes/);
+  assert.match(namespaceUnit, /ExecStart=\/opt\/sonuvi\/docker-production\/production-private-runtime-namespace anchor/);
+  assert.match(namespaceUnit, /^RequiresMountsFor=\/var\/lib\/sonuvi\/music \/var\/lib\/sonuvi\/music\/Podcasts$/m);
+  assert.deepEqual(namespaceUnit.match(/^ReadWritePaths=(.*)$/m)?.[1].split(' ').sort(), [
+    '/run/sonuvi-private-docker', '/var/lib/sonuvi/private-docker', '/var/lib/sonuvi/config',
+    '/var/lib/sonuvi/data', '/var/lib/sonuvi/cache', '/var/lib/sonuvi/logs',
+    '/var/lib/sonuvi/protected/integrations/lastfm', '/var/lib/sonuvi/music/Podcasts',
+  ].sort());
+  assert.doesNotMatch(namespaceUnit, /^JoinsNamespaceOf=/m);
+  for (const unit of [containerdUnit, engineUnit]) {
+    assert.match(unit, /Requires=[^\n]*sonuvi-docker-private-runtime-namespace\.service/);
+    assert.match(unit, /BindsTo=[^\n]*sonuvi-docker-private-runtime-namespace\.service/);
+    assert.match(unit, /PrivateMounts=true/);
+    assert.match(unit, /production-private-runtime-namespace enter/);
+  }
+  assert.match(containerdUnit, /^AmbientCapabilities=CAP_SETUID$/m);
+  assert.match(containerdUnit, /^NoNewPrivileges=true$/m);
+  assert.match(containerdUnit, /production-private-runtime-namespace enter \/opt\/sonuvi\/docker-production\/production-private-containerd/);
+  assert.match(namespaceWrapper, /exec \/usr\/bin\/nsenter --mount=/);
+  assert.match(namespaceWrapper, /\/proc\/\$pid\/cgroup/);
+  assert.match(namespaceWrapper, /root required/);
   assert.match(engineWrapper, /readonly CONFIG=\/opt\/sonuvi\/docker-production\/private-dockerd\.json/);
   assert.match(engineWrapper, /--config-file=\"\$CONFIG\"/);
   assert.match(engineWrapper, /\$DOCKERD\" --validate/);

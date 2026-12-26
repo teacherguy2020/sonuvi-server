@@ -2,21 +2,26 @@
 # staged distro binary/config and private root/state/socket.
 [Unit]
 Description=Sonuvi private containerd (production candidate only)
-After=local-fs.target
+After=local-fs.target sonuvi-docker-private-runtime-namespace.service
+Requires=sonuvi-docker-private-runtime-namespace.service
+BindsTo=sonuvi-docker-private-runtime-namespace.service
 Before=sonuvi-docker-private-engine.service
 
 [Service]
 Type=notify
 User=root
 Group=root
-ExecStart=/opt/sonuvi/docker-production/production-private-containerd
+ExecStart=/opt/sonuvi/docker-production/production-private-runtime-namespace enter /opt/sonuvi/docker-production/production-private-containerd
 Restart=on-failure
 RestartSec=3
 RuntimeDirectory=sonuvi-private-docker
 RuntimeDirectoryMode=0700
 UMask=0077
+# runc needs to drop to the configured non-root UID under NoNewPrivileges.
+AmbientCapabilities=CAP_SETUID
 NoNewPrivileges=true
 UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT LD_DEBUG LD_ORIGIN_PATH LD_PROFILE GCONV_PATH BASH_ENV ENV NODE_OPTIONS
+PrivateMounts=true
 PrivateTmp=true
 ProtectHome=true
 ProtectSystem=strict
