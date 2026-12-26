@@ -1,0 +1,44 @@
+# Dedicated, root-only Docker engine for the Docker cutover candidate. Both
+# binary wrappers are tracked deployment artifacts; no environment expansion is
+# used in ExecStart and no stock daemon/default configuration is consulted.
+[Unit]
+Description=Sonuvi private Docker engine (production candidate only)
+After=local-fs.target network-pre.target sonuvi-docker-private-containerd.service
+Requires=sonuvi-docker-private-containerd.service
+Before=sonuvi-docker-api-projection.service sonuvi-docker-api.service
+Wants=network-pre.target
+
+[Service]
+Type=notify
+User=root
+Group=root
+Environment=DOCKER_HOST=unix:///run/sonuvi-private-docker/docker.sock
+Environment=DOCKER_CONTEXT=
+Environment=DOCKER_CONFIG=/var/lib/sonuvi/private-docker/client
+ExecStartPre=/opt/sonuvi/docker-production/production-private-engine --validate
+ExecStart=/opt/sonuvi/docker-production/production-private-engine --host=unix:///run/sonuvi-private-docker/docker.sock --bridge=none --iptables=false --ip-forward=false --ip-masq=false --userland-proxy=false --live-restore=false
+# dockerd notify readiness alone is insufficient: prove the exact private API
+# endpoint responds through the fixed private client before dependents run.
+ExecStartPost=/opt/sonuvi/docker-production/private-docker-cli version --format {{.Server.Version}}
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+RestartSec=3
+RuntimeDirectory=sonuvi-private-docker
+RuntimeDirectoryMode=0700
+UMask=0077
+Delegate=yes
+TasksMax=infinity
+NoNewPrivileges=true
+UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT LD_DEBUG LD_ORIGIN_PATH LD_PROFILE GCONV_PATH BASH_ENV ENV NODE_OPTIONS
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectKernelModules=true
+# Docker needs its delegated cgroup and mount/namespace runtime operations;
+# constraining this path made valid containers fail before admission.
+ProtectControlGroups=false
+ReadWritePaths=/run/sonuvi-private-docker /var/lib/sonuvi/private-docker
+
+[Install]
+WantedBy=multi-user.target

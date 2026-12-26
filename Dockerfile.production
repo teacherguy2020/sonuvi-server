@@ -1,0 +1,79 @@
+# syntax=docker/dockerfile:1.4
+#
+# Production candidate only. Build this image from a manager-verified, ARM64
+# immutable release artifact supplied as the named `sonuvi-release` context;
+# never build it from a mutable checkout or from the local rehearsal Dockerfile.
+# The default major must match the reviewed release target; changing it requires
+# an explicit reviewed build argument and the release-runtime verifier still
+# rejects an ABI/major mismatch.
+ARG SONUVI_NODE_MAJOR=20
+FROM node:${SONUVI_NODE_MAJOR}-bookworm-slim
+
+ARG SONUVI_UID=994
+ARG SONUVI_GID=980
+
+# Keep this list aligned with release-artifact.mjs's declared external runtime
+# contract. The image deliberately contains clients, not host daemons: Caddy,
+# Tailscale, systemd, Docker, and MPD remain host/remote responsibilities.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+      avahi-utils \
+      ca-certificates \
+      curl \
+      ffmpeg \
+      flac \
+      mpc \
+      openssh-client \
+      openssl \
+      python3 \
+      python3-mpd \
+      python3-mutagen \
+      yt-dlp \
+      python3-requests \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --gid "$SONUVI_GID" sonuvi \
+    && useradd --uid "$SONUVI_UID" --gid "$SONUVI_GID" --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin sonuvi
+
+ENV NODE_ENV=production \
+    HOME=/nonexistent \
+    SONUVI_EXECUTION_MODE=production \
+    SONUVI_RELEASE_ROOT=/app \
+    SONUVI_RELEASE_MANIFEST=/app/release-manifest.json \
+    SONUVI_PUBLIC_WEB_ROOT=/app/public \
+    SONUVI_STATE_ROOT=/var/lib/sonuvi \
+    SONUVI_CONFIG_ROOT=/var/lib/sonuvi/config \
+    SONUVI_ACTIVATION_STATE=/var/lib/sonuvi/docker-activation/release-activation-state.json \
+    PORT=3101 \
+    SONUVI_API_LISTEN_HOST=127.0.0.1 \
+    SONUVI_WEB_PORT=8101 \
+    SONUVI_WEB_HOST=0.0.0.0
+
+WORKDIR /app
+# `sonuvi-release` must be a verified artifact directory containing its
+# release-manifest.json, public/ assets, and ARM64 node_modules. BuildKit named
+# contexts make an accidental checkout copy impossible. The signed release
+# inventory covers every payload byte and symlink target; permissions and owner
+# are deliberately normalized below so owner-only Mac staging cannot smuggle a
+# private or writable runtime tree into the image.
+COPY --from=sonuvi-release . /app/
+RUN chown -R root:root /app \
+    && find /app -type d -exec chmod 0555 {} + \
+    && find /app -type f -exec chmod a+rX,a-w {} +
+
+# Container-only launch helpers deliberately live outside the immutable
+# artifact. Their modes do not modify the reviewed /app inventory.
+COPY docker/production-api-entrypoint.sh docker/production-web-entrypoint.sh \
+    docker/production-api-launcher.mjs docker/production-listener-contract.mjs \
+    docker/production-api-state-contract.mjs \
+    docker/production-secret-projection.mjs /usr/local/lib/sonuvi/
+RUN chmod 0555 /usr/local/lib/sonuvi/production-api-entrypoint.sh \
+    /usr/local/lib/sonuvi/production-web-entrypoint.sh \
+    && chmod 0444 /usr/local/lib/sonuvi/*.mjs \
+    && install -d -o root -g root -m 0555 \
+      /var/lib/sonuvi/config /var/lib/sonuvi/data /var/lib/sonuvi/cache \
+      /var/lib/sonuvi/logs /var/lib/sonuvi/checkpoints /var/lib/sonuvi/docker-activation /var/lib/sonuvi/protected \
+      /var/lib/sonuvi/music /run/sonuvi-api /run/sonuvi-restart
+
+USER sonuvi
+EXPOSE 3101 8101 8443 8444 8445
+ENTRYPOINT ["/usr/local/lib/sonuvi/production-api-entrypoint.sh"]

@@ -1,0 +1,26 @@
+# Root-owned fixed-scope bridge. The socket unit owns the inode so an API bind
+# never goes stale when this proxy restarts.
+[Unit]
+Description=Sonuvi Docker production restart proxy
+After=sonuvi-docker-restart.socket
+Requires=sonuvi-docker-restart.socket
+
+[Service]
+Type=exec
+User=root
+Group=root
+Environment=SONUVI_EXECUTION_MODE=production
+EnvironmentFile=/var/lib/sonuvi/protected/restart-proxy.env
+ExecStart=/usr/bin/node /opt/sonuvi/docker-production/production-restart-proxy.mjs
+Restart=on-failure
+RestartSec=3
+UMask=0077
+NoNewPrivileges=true
+UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT LD_DEBUG LD_ORIGIN_PATH LD_PROFILE GCONV_PATH BASH_ENV ENV NODE_OPTIONS
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadOnlyPaths=/var/lib/sonuvi/protected/restart-proxy.env
+
+[Install]
+WantedBy=multi-user.target

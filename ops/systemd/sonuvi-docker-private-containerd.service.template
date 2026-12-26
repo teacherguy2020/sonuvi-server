@@ -1,0 +1,31 @@
+# Independent containerd for the private Docker candidate. It uses only the
+# staged distro binary/config and private root/state/socket.
+[Unit]
+Description=Sonuvi private containerd (production candidate only)
+After=local-fs.target
+Before=sonuvi-docker-private-engine.service
+
+[Service]
+Type=notify
+User=root
+Group=root
+ExecStart=/opt/sonuvi/docker-production/production-private-containerd
+Restart=on-failure
+RestartSec=3
+RuntimeDirectory=sonuvi-private-docker
+RuntimeDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=true
+UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT LD_DEBUG LD_ORIGIN_PATH LD_PROFILE GCONV_PATH BASH_ENV ENV NODE_OPTIONS
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectKernelModules=true
+Delegate=yes
+TasksMax=infinity
+ProtectControlGroups=false
+ReadWritePaths=/run/sonuvi-private-docker /var/lib/sonuvi/private-docker
+
+[Install]
+WantedBy=multi-user.target

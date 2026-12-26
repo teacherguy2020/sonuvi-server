@@ -1,0 +1,36 @@
+# Long-lived API supervisor. A detached Compose container is not itself a
+# service: failed health/recreation is observed, stopped, and handed to the
+# fixed pair recovery unit rather than leaving a stale active unit.
+[Unit]
+Description=Sonuvi Docker production API
+After=network-online.target sonuvi-docker-private-engine.service sonuvi-docker-api-projection.service sonuvi-docker-restart.socket
+Requires=sonuvi-docker-private-engine.service sonuvi-docker-api-projection.service sonuvi-docker-restart.socket
+Wants=network-online.target
+RequiresMountsFor=/var/lib/sonuvi/music /var/lib/sonuvi/music/Podcasts
+ConditionPathIsMountPoint=/var/lib/sonuvi/music
+ConditionPathIsMountPoint=/var/lib/sonuvi/music/Podcasts
+OnFailure=sonuvi-docker-pair-recovery.service
+StartLimitIntervalSec=300
+StartLimitBurst=3
+
+[Service]
+Type=notify
+NotifyAccess=all
+User=root
+Group=root
+Environment=DOCKER_HOST=unix:///run/sonuvi-private-docker/docker.sock
+Environment=DOCKER_CONTEXT=
+Environment=DOCKER_CONFIG=/var/lib/sonuvi/private-docker/client
+EnvironmentFile=/etc/sonuvi/docker-cutover.env
+WorkingDirectory=/opt/sonuvi/docker-production
+ExecStartPre=/opt/sonuvi/docker-production/production-native-conflict-check
+ExecStartPre=/opt/sonuvi/docker-production/private-docker-cli version --format {{.Server.Version}}
+ExecStart=/usr/bin/node /opt/sonuvi/docker-production/production-compose-supervisor.mjs sonuvi-api
+TimeoutStartSec=120
+TimeoutStopSec=45
+KillSignal=SIGTERM
+NoNewPrivileges=true
+UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT LD_DEBUG LD_ORIGIN_PATH LD_PROFILE GCONV_PATH BASH_ENV ENV NODE_OPTIONS
+
+[Install]
+WantedBy=multi-user.target
