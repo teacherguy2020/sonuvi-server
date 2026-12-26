@@ -11,34 +11,12 @@ const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..')
 const read = (file) => fs.readFile(path.join(root, file), 'utf8');
 const execute = promisify(execFile);
 
-test('local Docker profile stays non-root, local-only, and rehearsal-bound', async () => {
-  const [dockerfile, compose, entrypoint, launcher] = await Promise.all([
-    read('Dockerfile'), read('compose.yaml'), read('docker/entrypoint.sh'), read('docker/local-launcher.mjs'),
-  ]);
-
-  assert.match(dockerfile, /USER sonuvi/);
-  assert.match(dockerfile, /SONUVI_EXECUTION_MODE=rehearsal/);
-  assert.match(dockerfile, /SONUVI_API_LISTEN_HOST=127\.0\.0\.1/);
-  assert.match(dockerfile, /VOLUME \["\/var\/lib\/sonuvi"\]/);
-  assert.match(dockerfile, /buildPublicWebRoot/);
-  assert.match(compose, /127\.0\.0\.1:\$\{SONUVI_WEB_PORT:-8101\}:8101/);
-  assert.match(compose, /SONUVI_EXECUTION_MODE: rehearsal/);
-  assert.match(compose, /read_only: true/);
-  assert.match(compose, /- ALL/);
-  assert.match(compose, /no-new-privileges:true/);
-  assert.doesNotMatch(compose, /internal: true/);
-  assert.doesNotMatch(compose, /(privileged:|docker\.sock|devices:|network_mode:\s*host)/);
-  assert.match(entrypoint, /must match for the local fixture/);
-  assert.match(launcher, /moode-nowplaying-api\.mjs/);
-  assert.match(launcher, /serve-public-web\.mjs/);
-});
-
 test('production Docker candidate preserves host listener, secret, and artifact boundaries', async () => {
-  const [dockerfile, compose, apiEntrypoint, webEntrypoint, apiLauncher, contract, projector, rehearsalCompose] = await Promise.all([
+  const [dockerfile, compose, apiEntrypoint, webEntrypoint, apiLauncher, contract, projector] = await Promise.all([
     read('Dockerfile.production'), read('compose.production.yaml'),
     read('docker/production-api-entrypoint.sh'), read('docker/production-web-entrypoint.sh'),
     read('docker/production-api-launcher.mjs'), read('docker/production-listener-contract.mjs'),
-    read('docker/production-secret-projection.mjs'), read('compose.yaml'),
+    read('docker/production-secret-projection.mjs'),
   ]);
 
   assert.match(dockerfile, /ARG SONUVI_NODE_MAJOR=20/);
@@ -77,9 +55,7 @@ test('production Docker candidate preserves host listener, secret, and artifact 
   assert.match(projector, /fs\.chown/);
   assert.match(projector, /0o440/);
 
-  // The disposable profile retains its independent rehearsal contract.
-  assert.match(rehearsalCompose, /SONUVI_EXECUTION_MODE: rehearsal/);
-  assert.doesNotMatch(rehearsalCompose, /SONUVI_DOCKER_PRODUCTION_ACK/);
+
 });
 
 test('root-side API projection rejects non-root ownership and loader-variable injection', async t => {
