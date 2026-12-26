@@ -19,3 +19,25 @@ test "$(docker image inspect "$tag" --format '{{.Os}}/{{.Architecture}}')" = "li
 docker run --rm --platform "linux/$arch" --network none --read-only --cap-drop ALL \
   --security-opt no-new-privileges --entrypoint node "$tag" \
   scripts/verify-release-runtime.mjs --container-runtime
+
+# Reproduce the production media mount shape using a synthetic, read-only
+# directory. MPD catalog paths include a source prefix that the bind does not.
+mkdir -p "$scratch/media/Artist/Album"
+chmod 0755 "$scratch"
+docker run --rm --platform "linux/$arch" --network none --read-only --cap-drop ALL \
+  --security-opt no-new-privileges --mount "type=bind,source=$scratch/media,target=/fixture,readonly" \
+  --entrypoint node "$tag" --input-type=module -e '
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import { resolveAlbumAddedTimestamp } from "/app/src/routes/config.library-health-read.routes.mjs";
+const prefix = "USB/SamsungMoode/";
+const stat = await fs.stat("/fixture/Artist/Album");
+const ts = await resolveAlbumAddedTimestamp({
+  folder: prefix + "Artist/Album",
+  mpdFileToLocalPath: file => "/fixture/" + file.slice(prefix.length),
+  sequence: 12,
+});
+assert.equal(ts, stat.birthtimeMs || stat.mtimeMs);
+assert.ok(ts > 1e12);
+console.log("Mounted album timestamp verified.");
+'
