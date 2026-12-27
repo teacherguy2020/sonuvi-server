@@ -16,6 +16,7 @@ const SERVICE_TYPES = Object.freeze({
 });
 const MAX_METADATA_CHARS = 96;
 const SAMPLE_TTL_MS = 1500;
+const OPENHOME_HANDOFF_GRACE_MS = 10_000;
 const REQUEST_TIMEOUT_MS = 1200;
 const MAX_SOAP_BYTES = 256 * 1024;
 const MAX_DESCRIPTION_BYTES = 256 * 1024;
@@ -152,7 +153,7 @@ export function openHomeDisplayPayload({ id, ids, transportState, time, current,
   const nextItem = next && typeof next === 'object' ? next : {};
   const active = playbackState === 'play' || playbackState === 'pause';
   // A playing renderer without authoritative current metadata is not displayed
-  // as a current item; torn/empty reads fall back to the local display source.
+  // as a current item; the shared display selector handles gaps between samples.
   if (active && !cleanText(currentItem.title)) return null;
   const timeValues = time && typeof time === 'object' ? time : { Seconds: time };
   const duration = validNumber(timeValues.Duration) ?? validNumber(currentItem.durationSeconds) ?? 0;
@@ -272,28 +273,47 @@ function playing(payload) { return String(payload?.state || payload?.status || '
 function localProjection(payload) { return { ...payload, displayProvider: 'local', displayReadOnly: false }; }
 
 /** Shared display-only projection; neither source can mutate playback. */
-export function createDisplayPlaybackObserver({ readLocal, openHome = new OpenHomeDisplayObserver(), preferOpenHome = process.env.SONUVI_OPENHOME_DISPLAY_PREFER === 'external' } = {}) {
+export function createDisplayPlaybackObserver({
+  readLocal,
+  openHome = new OpenHomeDisplayObserver(),
+  preferOpenHome = process.env.SONUVI_OPENHOME_DISPLAY_PREFER === 'external',
+  now = () => performance.now(),
+} = {}) {
   if (typeof readLocal !== 'function') throw new Error('A local display reader is required');
   let cached = null;
   let inflight = null;
+  let lastOpenHome = null;
   async function read() {
     const [local, external] = await Promise.all([Promise.resolve().then(readLocal).catch(() => null), openHome.sample()]);
     const localCurrent = localIsCurrent(local);
     const localPlaying = localCurrent && playing(local);
     const externalPlaying = playing(external);
-    // Automatically choose the only renderer that is actually playing. A preference
-    // only breaks a tie, so a stopped/empty external renderer cannot hide local audio.
-    if (externalPlaying && !localPlaying) return external;
-    if (localPlaying && !externalPlaying) return localProjection(local);
-    if (externalPlaying && localPlaying) return preferOpenHome ? external : localProjection(local);
-    if (localCurrent) return localProjection(local);
-    if (external) return external;
-    return { state: 'stop', status: 'stop', title: '', artist: '', album: '', source: 'display-fallback', displayProvider: 'fallback', displayReadOnly: true, suppressArt: true };
+    const at = now();
+    // Actual playback wins. Preference only breaks a tie between playing sources.
+    if (externalPlaying && (!localPlaying || preferOpenHome)) {
+      lastOpenHome = { value: external, until: at + OPENHOME_HANDOFF_GRACE_MS };
+      return { value: external, until: at + SAMPLE_TTL_MS };
+    }
+    // OpenHome can briefly report Stopped, Buffering or an incomplete sample
+    // between tracks. Keep the whole last frame (including its scoped cover)
+    // instead of showing an unrelated paused moOde queue. A confirmed pause or
+    // actual local playback ends the hold; missing samples never extend it.
+    if (!localPlaying && external?.state !== 'pause' && lastOpenHome && at < lastOpenHome.until) {
+      return { value: lastOpenHome.value, until: Math.min(at + SAMPLE_TTL_MS, lastOpenHome.until) };
+    }
+    lastOpenHome = null;
+    const value = localCurrent ? localProjection(local) : external || {
+      state: 'stop', status: 'stop', title: '', artist: '', album: '', source: 'display-fallback', displayProvider: 'fallback', displayReadOnly: true, suppressArt: true,
+    };
+    return { value, until: at + SAMPLE_TTL_MS };
   }
   return {
     async sample() {
-      if (cached && Date.now() - cached.at < SAMPLE_TTL_MS) return cached.value;
-      if (!inflight) inflight = read().then((value) => { cached = { at: Date.now(), value }; return value; }).finally(() => { inflight = null; });
+      if (cached && now() < cached.until) return cached.value;
+      if (!inflight) inflight = read().then((result) => {
+        cached = result;
+        return result.value;
+      }).finally(() => { inflight = null; });
       return inflight;
     },
     enabled: () => openHome.enabled(),

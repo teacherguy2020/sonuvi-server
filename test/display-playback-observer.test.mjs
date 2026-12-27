@@ -126,3 +126,91 @@ test('observed cover is limited to the local Sonuvi DLNA artwork route', async (
   }
   assert.equal(payload(good, 'Stopped').suppressArt, true);
 });
+
+test('dedicated displays keep the last Denon track, artwork and next-up through an incomplete transition', async () => {
+  const origin = 'http://10.0.0.4:3102';
+  const artworkUrl = origin + '/dlna/artwork/track%3AZmlsZQ';
+  const fixture = fixtureFetch();
+  let phase = 'first';
+  let now = 0;
+  const openHome = new OpenHomeDisplayObserver({
+    endpoint: DESCRIPTION_URL, now: () => now, localArtworkOrigin: origin,
+    fetchImpl: async (url, options = {}) => {
+      const action = String(options.headers?.SOAPAction || '').match(/#([^"']+)/)?.[1];
+      if (action === 'Id') return response(soap(action, { Value: phase === 'between' ? '0' : phase === 'next' ? '9' : '7' }));
+      if (action === 'Read' && phase === 'first' && options.body.includes('<Id>7</Id>')) {
+        const metadata = didl({ title: 'Current', artist: 'Artist', album: 'Album' })
+          .replace('<res', `<upnp:albumArtURI>${artworkUrl}</upnp:albumArtURI><res`);
+        return response(soap(action, { Metadata: metadata }));
+      }
+      return fixture.fetchImpl(url, options);
+    },
+  });
+  const display = createDisplayPlaybackObserver({ readLocal: async () => ({ state: 'pause', title: 'moOde' }), openHome, now: () => now });
+
+  const first = await display.sample();
+  assert.equal(first.currentId, 7);
+  assert.equal(first.nextTitle, 'Next');
+  assert.match(first.displayArtUrl, /^\/display\/openhome-cover\.jpg\?/);
+  phase = 'between';
+  now = 2000;
+  const held = await display.sample();
+  assert.equal(held, first, 'reuse the complete read-only snapshot, not mixed fields');
+  const { readOpenHomeCover } = await import('../src/lib/display-playback-observer.mjs');
+  const cover = await readOpenHomeCover(held, async (url) => {
+    assert.equal(url, artworkUrl);
+    return new Response('cover fixture', {headers:{'content-type':'image/jpeg'}});
+  });
+  assert.equal(String(cover.body), 'cover fixture');
+
+  phase = 'next';
+  now = 4000;
+  const next = await display.sample();
+  assert.equal(next.currentId, 9);
+  assert.equal(next.title, 'Next');
+  assert.equal(next.displayReadOnly, true);
+});
+
+test('the Denon hold expires across repeated misses and a stopped sample', async () => {
+  const active = { state: 'play', title: 'Denon', displayProvider: 'openhome', displayReadOnly: true };
+  const stopped = { ...active, state: 'stop' };
+  let external = active;
+  let now = 0;
+  const display = createDisplayPlaybackObserver({
+    readLocal: async () => ({ state: 'pause', title: 'moOde' }),
+    openHome: { sample: async () => external, enabled: () => true },
+    now: () => now,
+  });
+  assert.equal(await display.sample(), active);
+  for (const [at, sample] of [[2000, stopped], [4000, null], [6000, null], [8000, null], [9500, null]]) {
+    now = at;
+    external = sample;
+    assert.equal(await display.sample(), active);
+  }
+  now = 10000;
+  assert.equal((await display.sample()).displayProvider, 'local', 'hold does not renew or survive the normal cache TTL');
+});
+
+test('confirmed moOde playback or a Denon pause clears the hold', async () => {
+  const active = { state: 'play', title: 'Denon', displayProvider: 'openhome', displayReadOnly: true };
+  for (const takeover of ['local play', 'Denon pause']) {
+    let external = active;
+    let localState = 'pause';
+    let now = 0;
+    const display = createDisplayPlaybackObserver({
+      readLocal: async () => ({ state: localState, title: 'moOde' }),
+      openHome: { sample: async () => external, enabled: () => true },
+      preferOpenHome: true,
+      now: () => now,
+    });
+    assert.equal(await display.sample(), active);
+    now = 2000;
+    external = takeover === 'Denon pause' ? { ...active, state: 'pause' } : null;
+    localState = takeover === 'local play' ? 'play' : 'pause';
+    assert.equal((await display.sample()).displayProvider, 'local', takeover);
+    now = 4000;
+    external = null;
+    localState = 'pause';
+    assert.equal((await display.sample()).displayProvider, 'local', 'do not resurrect the old Denon snapshot');
+  }
+});
