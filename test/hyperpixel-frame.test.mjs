@@ -25,7 +25,7 @@ test('protected HTTP frame, rendered art and metadata, PNG, conditional updates 
   const keyFile=join(await mkdtemp(join(tmpdir(),'hyperpixel-')),'key');
   await writeFile(keyFile,key,{mode:0o600});
   const art=await sharp({create:{width:20,height:20,channels:3,background:'red'}}).png().toBuffer();
-  let track={state:'play',title:'Title < &',artist:'Artist',file:'one'};
+  let track={state:'play',title:'Title < &',artist:'Artist',album:'Album title',file:'one'};
   const upstream=createServer((req,res)=>{
     if(req.url==='/art/current.jpg')return res.end(art);
     res.end(JSON.stringify(req.url==='/now-playing'?track:{config:{}}));

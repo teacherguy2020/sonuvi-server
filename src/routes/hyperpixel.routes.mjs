@@ -6,7 +6,11 @@ import sharp from 'sharp';
 
 const zip = promisify(gzip);
 export const FRAME_ROUTE = '/v1/displays/hyperpixel/frame';
-const xml = value => Array.from(String(value ?? '').replace(/[\x00-\x1f]/g,' ').trim()).slice(0,36).join('')
+const displayText = (value,limit=44) => {
+  const text=Array.from(String(value ?? '').replace(/[\x00-\x1f]/g,' ').trim());
+  return (text.length>limit ? [...text.slice(0,limit-1),'…'] : text).join('');
+};
+const xml = (value,limit) => displayText(value,limit)
   .replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[char]));
 export function displayState(data, branding = {}) {
   const state = String(data.state || data.status || '').toLowerCase();
@@ -14,7 +18,7 @@ export function displayState(data, branding = {}) {
   if (!mills && (['stop','stopped','idle'].includes(state) || (!data.title && ['pause','paused'].includes(state)))) {
     return {title:branding.idleBrandLine || 'Sonuvi', artist:branding.idleMessageLine || 'Ready to play', idle:true, paused:false};
   }
-  return { title:data.title || data.track || 'Sonuvi', artist:data.artist || '', idle:false,
+  return { title:data.title || data.track || 'Sonuvi', artist:data.artist || '', album:data.album || '', idle:false,
     paused: ['pause','paused'].includes(state),
     art:[data.displayArtUrl,data.albumArtUrl,data.altArtUrl,data.stationLogoUrl].find(value=>typeof value==='string' && value.length<=2048 && !/^https?:\/\/https?:\/\//i.test(value)) || '',
     identity:[data.source,data.file,data.album] };
@@ -61,12 +65,26 @@ export function registerHyperPixelRoutes(app,{port,keyFile,authorizeControllerDi
           .resize(560,560,{fit:'contain',background:'#10131b'}).png().toBuffer();
       } catch {}
     }
-    const y=scene.idle?345:635;
-    const overlay=Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="720" height="720">
-      <g text-anchor="middle" font-family="DejaVu Sans,sans-serif"><text x="360" y="${y}" font-size="29" fill="#f5f5fa">${xml(scene.title)}</text>
-      <text x="360" y="${y+39}" font-size="23" fill="#b9c3d6">${xml(scene.artist)}${scene.paused?' · Paused':''}</text></g></svg>`);
+    // The Zero receives an already composed frame. This ports the useful visual
+    // language from Brian's original album_art display (soft artwork backdrop,
+    // framed square cover, and centered type hierarchy) without reviving its
+    // obsolete Serviio polling, MusicBrainz traffic, browser animations, or
+    // continuous redraws.
+    const backdrop=art ? await sharp(art).resize(720,720,{fit:'cover'})
+      .blur(24).modulate({brightness:0.26,saturation:0.75}).png().toBuffer() : null;
+    const y=scene.idle?345:636;
+    const chrome=Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="720" height="720">
+      <defs><linearGradient id="frame" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f5f8ff" stop-opacity=".72"/><stop offset=".45" stop-color="#8496b5" stop-opacity=".38"/><stop offset="1" stop-color="#182131" stop-opacity=".82"/></linearGradient></defs>
+      <rect width="720" height="720" fill="#081019" fill-opacity=".66"/>
+      ${art?'<rect x="72" y="16" width="576" height="576" rx="24" fill="#05080d" stroke="url(#frame)" stroke-width="4"/>':'<circle cx="360" cy="300" r="126" fill="#101a27" stroke="url(#frame)" stroke-width="3"/>'}
+      <g text-anchor="middle" font-family="DejaVu Sans,sans-serif">
+        ${scene.idle?'':'<text x="360" y="612" font-size="13" font-weight="bold" letter-spacing="3" fill="#9eb5ce">'+(scene.paused?'PAUSED':'NOW PLAYING')+'</text>'}
+        <text x="360" y="${y}" font-size="${scene.idle?34:29}" font-weight="bold" fill="#f5f5fa">${xml(scene.title,scene.idle?30:38)}</text>
+        <text x="360" y="${y+(scene.idle?42:37)}" font-size="${scene.idle?24:22}" fill="#c0ccdc">${xml(scene.artist,44)}${scene.paused?' · Paused':''}</text>
+        ${!scene.idle && scene.album?'<text x="360" y="710" font-size="17" fill="#8fa2ba">'+xml(scene.album,52)+'</text>':''}
+      </g></svg>`);
     const base=sharp({create:{width:720,height:720,channels:3,background:'#10131b'}})
-      .composite([...(art?[{input:art,top:24,left:80}]:[]),{input:overlay,top:0,left:0}])
+      .composite([...(backdrop?[{input:backdrop,top:0,left:0}]:[]),{input:chrome,top:0,left:0},...(art?[{input:art,top:24,left:80}]:[])])
       .removeAlpha();
     const raw=await base.raw().toBuffer();
     const png=await sharp(raw,{raw:{width:720,height:720,channels:3}}).png().toBuffer();
