@@ -43,6 +43,12 @@ test('protected HTTP frame, rendered art and metadata, PNG, conditional updates 
   assert.equal(first.length,720*720*2);
   assert.equal(first.readUInt16LE((30*720+90)*2),0xf800);
   assert.notEqual(first.subarray(600*720*2,690*720*2).indexOf(Buffer.from('bff7','hex')),-1,'text pixels rendered');
+  for(let y=599;y<=612;y++){
+    for(let x=240;x<480;x++){
+      const pixel=first.readUInt16LE((y*720+x)*2);
+      assert.ok((pixel & 0x07e0) < 0x03e0,'breathing room above the track title stays clear of a status heading');
+    }
+  }
   const tag=r.headers.get('etag');
   assert.equal((await get(FRAME_ROUTE,{headers:{...headers,'if-none-match':tag}})).status,304);
   const p=await get('/display/hyperpixel.png',{headers:{'x-fixture':'yes'}});
