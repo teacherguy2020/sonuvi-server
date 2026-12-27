@@ -214,6 +214,7 @@ let _podOps;
 import express from 'express';
 import cors from 'cors';
 import sharp from 'sharp';
+import { registerHyperPixelRoutes } from './src/routes/hyperpixel.routes.mjs';
 let mainRuntimeCapabilities = null;
 const nativeExecFileP = promisify(execFile);
 
@@ -6928,6 +6929,9 @@ async function enrichNowPlayingAbout({ artist = '', title = '', album = '', trac
     return { status: ABOUT_STATUS.NO_DATA, data: null, provider: null };
   }
 }
+
+registerHyperPixelRoutes(app, { port:PORT, authorizeControllerDispatch,
+  keyFile:path.join(path.dirname(RUNTIME_CONFIG_PATH), 'hyperpixel-display.key') });
 
 app.get('/now-playing', async (req, res) => {
   const macMusic = currentMacMusic();

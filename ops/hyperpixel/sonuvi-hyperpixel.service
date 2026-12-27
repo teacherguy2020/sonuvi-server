@@ -1,0 +1,13 @@
+[Unit]
+Description=Sonuvi HyperPixel Now Playing display
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/bin/python3 -B %h/.local/share/sonuvi-hyperpixel/client.py %h/.config/sonuvi-hyperpixel/display.json
+Restart=always
+RestartSec=5s
+NoNewPrivileges=yes
+UMask=0077
+
+[Install]
+WantedBy=default.target

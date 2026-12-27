@@ -12,7 +12,7 @@ const PUBLIC_ROOT_HTML = new Set([
   'controller-now-playing.html', 'controller-nowplaying-iphone.html', 'controller-playlists.html',
   'controller-podcasts.html', 'controller-queue-wizard.html', 'controller-queue.html', 'controller-radio.html',
   'controller-tablet-settings.html', 'controller-tablet.html', 'controller-upnp.html', 'controller-visualizer.html',
-  'controller.html', 'diagnostics.html', 'display.html', 'displays.html', 'index.html', 'index1080.html',
+  'controller.html', 'diagnostics.html', 'display.html', 'displays.html', 'hyperpixel.html', 'index.html', 'index1080.html',
   'kiosk-albums.html', 'kiosk-artists.html', 'kiosk-designer.html', 'kiosk-genres.html', 'kiosk-now-playing.html',
   'kiosk-playlists.html', 'kiosk-podcasts.html', 'kiosk-queue-wizard.html', 'kiosk-queue.html', 'kiosk-radio.html',
   'kiosk.html', 'library-health.html', 'mobile.html', 'peppy.html', 'player-render.html', 'player.html',
@@ -33,12 +33,12 @@ const PUBLIC_SCRIPTS = new Set([
   'master-configuration-draft.mjs', 'master-configuration-editor.mjs',
   'about-card.js', 'alexa.js', 'client-preferences.js', 'diagnostics.js', 'echo-link-volume.js',
   'config-editable.js', 'hero-transport.js', 'index-ui.js', 'index.js', 'library-health.js', 'mobile-pairing-ui.js',
-  'now-playing-art.js', 'podcasts.js', 'queue-wizard.js', 'radio.js', 'runtime-auth.js',
+  'hyperpixel.js', 'now-playing-art.js', 'podcasts.js', 'queue-wizard.js', 'radio.js', 'runtime-auth.js',
   'source-audio.js', 'theme-toggle.js', 'upnp-now-playing.js', 'web-stream.js', 'controller-browser-auth.js',
 ]);
 
 const PUBLIC_STYLES = new Set([
-  'controller-modals.css', 'hero.css', 'index1080.css', 'podcasts.css', 'podcasts2.css',
+  'controller-modals.css', 'hero.css', 'hyperpixel.css', 'index1080.css', 'podcasts.css', 'podcasts2.css',
 ]);
 
 const PUBLIC_ASSET_EXTENSIONS = new Set([
