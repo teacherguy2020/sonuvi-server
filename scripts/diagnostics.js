@@ -133,6 +133,7 @@
   const PEPPY_COLLAPSED_KEY = 'diagnostics:peppyCardCollapsed:v1';
   const MOBILE_COLLAPSED_KEY = 'diagnostics:mobileCardCollapsed:v1';
   const KIOSK_COLLAPSED_KEY = 'diagnostics:kioskCardCollapsed:v1';
+  const HYPERPIXEL_COLLAPSED_KEY = 'diagnostics:hyperpixelCardCollapsed:v1';
 
   function loadFavorites(){
     try {
@@ -247,6 +248,8 @@
   function setMobileCollapsed(on){ return setCollapsed({ key: MOBILE_COLLAPSED_KEY, bodyId: 'mobileCardBody', btnId: 'mobileToggleBtn', on }); }
   function isKioskCollapsed(){ return isCollapsed(KIOSK_COLLAPSED_KEY); }
   function setKioskCollapsed(on){ return setCollapsed({ key: KIOSK_COLLAPSED_KEY, bodyId: 'kioskCardBody', btnId: 'kioskToggleBtn', on }); }
+  function isHyperPixelCollapsed(){ return isCollapsed(HYPERPIXEL_COLLAPSED_KEY); }
+  function setHyperPixelCollapsed(on){ return setCollapsed({ key: HYPERPIXEL_COLLAPSED_KEY, bodyId: 'hyperpixelCardBody', btnId: 'hyperpixelToggleBtn', on }); }
 
   function applyZoom(prefix, baseW, baseH, fallback = 55){
     const z = Number($(prefix + 'Zoom')?.value || fallback);
@@ -268,6 +271,7 @@
   function applyPeppyZoom(){ applyZoom('peppy', 1280, 400, 60); }
   function applyMobileZoom(){ applyZoom('mobile', 430, 932, 65); }
   function applyKioskZoom(){ applyZoom('kiosk', 1280, 400, 55); }
+  function applyHyperPixelZoom(){ applyZoom('hyperpixel', 720, 720, 55); }
 
   function refreshPreviewFrame({ name, frameId, linkId, page, uiPort = 8101, applyZoom }){
     dbg(`refresh${name}Frame(uiPort=${uiPort})`);
@@ -318,6 +322,10 @@
 
   function refreshKioskFrame(uiPort = 8101){
     refreshPreviewFrame({ name: 'Kiosk', frameId: 'kioskFrame', linkId: 'openKioskLink', page: 'kiosk.html', uiPort, applyZoom: applyKioskZoom });
+  }
+
+  function refreshHyperPixelFrame(){
+    refreshPreviewFrame({ name: 'HyperPixel', frameId: 'hyperpixelFrame', linkId: 'openHyperPixelLink', page: 'hyperpixel.html', applyZoom: applyHyperPixelZoom });
   }
 
   async function loadRuntime(){
@@ -640,16 +648,19 @@
   $('reloadPeppyBtn')?.addEventListener('click', () => loadRuntime());
   $('reloadMobileBtn')?.addEventListener('click', () => loadRuntime());
   $('reloadKioskBtn')?.addEventListener('click', () => loadRuntime());
+  $('reloadHyperPixelBtn')?.addEventListener('click', refreshHyperPixelFrame);
   $('liveZoom')?.addEventListener('input', applyLiveZoom);
   $('playerZoom')?.addEventListener('input', applyPlayerZoom);
   $('peppyZoom')?.addEventListener('input', applyPeppyZoom);
   $('mobileZoom')?.addEventListener('input', applyMobileZoom);
   $('kioskZoom')?.addEventListener('input', applyKioskZoom);
+  $('hyperpixelZoom')?.addEventListener('input', applyHyperPixelZoom);
   $('liveToggleBtn')?.addEventListener('click', () => setLiveCollapsed(!isLiveCollapsed()));
   $('playerToggleBtn')?.addEventListener('click', () => setPlayerCollapsed(!isPlayerCollapsed()));
   $('peppyToggleBtn')?.addEventListener('click', () => setPeppyCollapsed(!isPeppyCollapsed()));
   $('mobileToggleBtn')?.addEventListener('click', () => setMobileCollapsed(!isMobileCollapsed()));
   $('kioskToggleBtn')?.addEventListener('click', () => setKioskCollapsed(!isKioskCollapsed()));
+  $('hyperpixelToggleBtn')?.addEventListener('click', () => setHyperPixelCollapsed(!isHyperPixelCollapsed()));
   $('queueWrap')?.addEventListener('click', (ev) => {
     const el = ev.target instanceof Element ? ev.target : null;
 
@@ -874,12 +885,14 @@
     setPeppyCollapsed(isPeppyCollapsed());
     setMobileCollapsed(isMobileCollapsed());
     setKioskCollapsed(isKioskCollapsed());
+    setHyperPixelCollapsed(isHyperPixelCollapsed());
     // Prime previews immediately, even if runtime fetch is slow/failing.
     try { refreshLiveFrame(8101); } catch (e) { dbg(`prime live refresh error: ${e?.message || e}`); }
     try { refreshPlayerFrame(8101); } catch (e) { dbg(`prime player refresh error: ${e?.message || e}`); }
     try { refreshPeppyFrame(8101); } catch (e) { dbg(`prime peppy refresh error: ${e?.message || e}`); }
     try { refreshMobileFrame(8101); } catch (e) { dbg(`prime mobile refresh error: ${e?.message || e}`); }
     try { refreshKioskFrame(8101); } catch (e) { dbg(`prime kiosk refresh error: ${e?.message || e}`); }
+    try { refreshHyperPixelFrame(); } catch (e) { dbg(`prime HyperPixel refresh error: ${e?.message || e}`); }
     await loadRuntime();
     await loadEndpointCatalog();
     hydrateEndpoints();

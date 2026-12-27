@@ -288,6 +288,28 @@
       </div>
     </div>
 
+    <div class="card" id="hyperpixelCard">
+      <div class="row" style="margin-bottom:8px;align-items:center;justify-content:space-between;gap:10px;">
+        <div class="muted" style="margin:0;">Live HyperPixel view (hyperpixel.html)</div>
+        <button id="hyperpixelToggleBtn" type="button" title="Collapse/expand HyperPixel view">Collapse</button>
+      </div>
+      <div id="hyperpixelCardBody">
+        <div class="row" style="margin-bottom:8px;align-items:center;">
+          <button id="reloadHyperPixelBtn" type="button">Reload HyperPixel view</button>
+          <label class="muted" for="hyperpixelZoom" style="margin:0 0 0 8px;">Zoom</label>
+          <input id="hyperpixelZoom" type="range" min="35" max="100" step="5" value="55" />
+          <span id="hyperpixelZoomLabel" class="muted">55%</span>
+          <a id="openHyperPixelLink" href="hyperpixel.html" target="_blank" rel="noopener" class="muted">Open in new tab</a>
+        </div>
+        <div id="hyperpixelFrameViewport" style="overflow:auto;border:1px solid #2a3a58;border-radius:10px;background:#071021;padding:8px;display:flex;justify-content:center;align-items:flex-start;">
+          <div id="hyperpixelFrameScaleWrap" style="transform-origin:top left; width:720px; height:720px;">
+            <iframe id="hyperpixelFrame" title="Live HyperPixel" style="width:720px;height:720px;border:0;display:block;background:#071021;"></iframe>
+          </div>
+        </div>
+        <div class="muted" style="margin-top:6px;">HyperPixel viewport stays 720×720; zoom only scales display.</div>
+      </div>
+    </div>
+
     <div class="card" id="outputCard" style="display:none;">
       <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:6px;">
         <div class="muted" id="meta"></div>
@@ -303,7 +325,7 @@
     <input id="key" type="hidden" />
   </div>
 
-  <script src="scripts/diagnostics.js?v=20261028-https1"></script>
+  <script src="scripts/diagnostics.js?v=20261227-hyperpixel"></script>
 
 <script src="scripts/theme-toggle.js?v=20260216-1"></script>
 
