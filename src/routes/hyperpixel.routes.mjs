@@ -32,6 +32,26 @@ export function validDisplayBearer(header,key) {
   return /^[a-f0-9]{64}$/.test(key) && /^Bearer [a-f0-9]{64}$/.test(header)
     && timingSafeEqual(Buffer.from(header.slice(7)),Buffer.from(key));
 }
+// Match the stroke to the crop: a single rounded edge, not a padded inner square.
+const coverMask=Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="576" height="576"><rect width="576" height="576" rx="24" fill="white"/></svg>');
+async function artworkPalette(art) {
+  if (!art) return ['#101a27','#081019'];
+  const pixels=await sharp(art).resize(8,8,{fit:'fill'}).flatten({background:'#101a27'}).toColourspace('srgb').raw().toBuffer();
+  return [0,1].map(half=>{
+    const sums=[0,0,0];
+    let weight=0;
+    for(let y=0;y<8;y++) for(let x=half*4;x<half*4+4;x++) {
+      const i=(y*8+x)*3;
+      const rgb=[pixels[i],pixels[i+1],pixels[i+2]];
+      // Give album accents more influence than large neutral margins.
+      const w=1+(Math.max(...rgb)-Math.min(...rgb))/32;
+      rgb.forEach((v,c)=>{sums[c]+=v*w;});
+      weight+=w;
+    }
+    const base=half?[7,11,16]:[12,17,23];
+    return '#'+sums.map((v,c)=>Math.round(base[c]+(half?0.14:0.25)*v/weight).toString(16).padStart(2,'0')).join('');
+  });
+}
 export function registerHyperPixelRoutes(app,{port,keyFile,authorizeControllerDispatch}) {
   const local= 'http://127.0.0.1:'+port;
   const get = route => fetch(local+route,{redirect:'error',signal:AbortSignal.timeout(2600)});
@@ -62,28 +82,28 @@ export function registerHyperPixelRoutes(app,{port,keyFile,authorizeControllerDi
           chunks.push(chunk);
         }
         art=await sharp(Buffer.concat(chunks),{limitInputPixels:16_000_000})
-          .resize(560,560,{fit:'contain',background:'#10131b'}).png().toBuffer();
+          .resize(576,576,{fit:'cover'}).png().toBuffer();
       } catch {}
     }
-    // The Zero receives an already composed frame. This ports the useful visual
-    // language from Brian's original album_art display (soft artwork backdrop,
-    // framed square cover, and centered type hierarchy) without reviving its
-    // obsolete Serviio polling, MusicBrainz traffic, browser animations, or
-    // continuous redraws.
-    const backdrop=art ? await sharp(art).resize(720,720,{fit:'cover'})
-      .blur(24).modulate({brightness:0.26,saturation:0.75}).png().toBuffer() : null;
+    // Sample a tiny version of the cover instead of making a full-screen blur.
+    // The Pi still receives a precomposed frame and does no image processing.
+    const [gradientStart,gradientEnd]=await artworkPalette(art);
+    const cover=art ? await sharp(art).ensureAlpha()
+      .composite([{input:coverMask,blend:'dest-in'}]).png().toBuffer() : null;
+    const background=Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="720" height="720">
+      <defs><linearGradient id="bg" x2="100%" y2="100%"><stop stop-color="${gradientStart}"/><stop offset="1" stop-color="${gradientEnd}"/></linearGradient></defs>
+      <rect width="720" height="720" fill="url(#bg)"/></svg>`);
     const y=scene.idle?345:636;
     const chrome=Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="720" height="720">
       <defs><linearGradient id="frame" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f5f8ff" stop-opacity=".72"/><stop offset=".45" stop-color="#8496b5" stop-opacity=".38"/><stop offset="1" stop-color="#182131" stop-opacity=".82"/></linearGradient></defs>
-      <rect width="720" height="720" fill="#081019" fill-opacity=".66"/>
-      ${art?'<rect x="72" y="16" width="576" height="576" rx="24" fill="#05080d" stroke="url(#frame)" stroke-width="4"/>':'<circle cx="360" cy="300" r="126" fill="#101a27" stroke="url(#frame)" stroke-width="3"/>'}
+      ${art?'<rect x="72" y="16" width="576" height="576" rx="24" fill="none" stroke="url(#frame)" stroke-width="4"/>':'<circle cx="360" cy="300" r="126" fill="#101a27" stroke="url(#frame)" stroke-width="3"/>'}
       <g text-anchor="middle" font-family="DejaVu Sans,sans-serif">
         <text x="360" y="${y}" font-size="${scene.idle?34:29}" font-weight="bold" fill="#f5f5fa">${xml(scene.title,scene.idle?30:38)}</text>
         <text x="360" y="${y+(scene.idle?42:37)}" font-size="${scene.idle?24:22}" fill="#c0ccdc">${xml(scene.artist,44)}${scene.paused?' · Paused':''}</text>
         ${!scene.idle && scene.album?'<text x="360" y="710" font-size="17" fill="#8fa2ba">'+xml(scene.album,52)+'</text>':''}
       </g></svg>`);
     const base=sharp({create:{width:720,height:720,channels:3,background:'#10131b'}})
-      .composite([...(backdrop?[{input:backdrop,top:0,left:0}]:[]),{input:chrome,top:0,left:0},...(art?[{input:art,top:24,left:80}]:[])])
+      .composite([{input:background,top:0,left:0},...(cover?[{input:cover,top:16,left:72}]:[]),{input:chrome,top:0,left:0}])
       .removeAlpha();
     const raw=await base.raw().toBuffer();
     const png=await sharp(raw,{raw:{width:720,height:720,channels:3}}).png().toBuffer();

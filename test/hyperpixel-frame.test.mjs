@@ -24,7 +24,7 @@ test('protected HTTP frame, rendered art and metadata, PNG, conditional updates 
   const key='a'.repeat(64), headers={authorization:'Bearer '+key};
   const keyFile=join(await mkdtemp(join(tmpdir(),'hyperpixel-')),'key');
   await writeFile(keyFile,key,{mode:0o600});
-  const art=await sharp({create:{width:20,height:20,channels:3,background:'red'}}).png().toBuffer();
+  const art=await sharp(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="20" height="20" fill="red"/><rect x="20" width="20" height="20" fill="blue"/></svg>')).png().toBuffer();
   let track={state:'play',title:'Title < &',artist:'Artist',album:'Album title',file:'one'};
   const upstream=createServer((req,res)=>{
     if(req.url==='/art/current.jpg')return res.end(art);
@@ -41,7 +41,15 @@ test('protected HTTP frame, rendered art and metadata, PNG, conditional updates 
   const r=await get(FRAME_ROUTE,{headers}); assert.equal(r.status,200);
   const first=Buffer.from(await r.arrayBuffer());
   assert.equal(first.length,720*720*2);
-  assert.equal(first.readUInt16LE((30*720+90)*2),0xf800);
+  const pixelAt=(x,y)=>first.readUInt16LE((y*720+x)*2);
+  assert.equal(pixelAt(76,300),0xf800,'cover meets the left frame without an inner gutter');
+  assert.equal(pixelAt(643,300),0x001f,'wide cover also meets the right frame');
+  assert.notEqual(pixelAt(75,18),0xf800,'cover is clipped to the rounded corner');
+  assert.equal(pixelAt(75,18),pixelAt(70,18),'clipped corner shows only the background');
+  const red=value=>(value>>11)&31, blue=value=>value&31;
+  const warm=pixelAt(0,0), cool=pixelAt(719,719);
+  assert.ok(red(warm)>blue(warm) && blue(cool)>red(cool),'gradient reflects both sides of the cover');
+  assert.ok((warm&0x07e0)<0x03e0 && (cool&0x07e0)<0x03e0,'background stays dark for the metadata');
   assert.notEqual(first.subarray(600*720*2,690*720*2).indexOf(Buffer.from('bff7','hex')),-1,'text pixels rendered');
   for(let y=599;y<=612;y++){
     for(let x=240;x<480;x++){
