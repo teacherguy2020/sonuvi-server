@@ -23,6 +23,7 @@ test('OpenHome browser projection uses observed next-up and never requests local
       const json = (value) => route.fulfill({ json: value });
       if (url.pathname === '/__controller/config.js') return route.fulfill({ contentType: 'text/javascript', body: 'globalThis.SonuviControllerWeb=true;' });
       if (url.pathname === '/__controller/session') return json({ authenticated: true, role: 'controller', csrfToken: 'fixture' });
+      if (url.pathname === '/now-playing') return json({ state: 'play', title: 'Local track', artist: 'moOde artist', file: 'local.flac' });
       if (url.pathname === '/display/playback') return json({ state: 'play', title: 'Current', artist: 'Artist', file: 'openhome:7', isStream: true, isUpnp: true, streamKind: 'upnp', displayProvider: 'openhome', displayReadOnly: true, displayArtUrl: coverUrl, nextTitle: 'Observed next', nextArtist: 'Next artist' });
       if (url.pathname === coverPath) return route.fulfill({contentType:'image/jpeg',body:cover});
       if (url.pathname === '/config/runtime') return json({ ok: true, config: { display: {}, features: { ratings: false, albumPersonnel: false } } });
@@ -39,8 +40,17 @@ test('OpenHome browser projection uses observed next-up and never requests local
     assert.equal(await page.locator('#btn-play').isDisabled(), true);
     await page.waitForFunction(() => document.getElementById('album-art')?.naturalWidth === 24);
     assert.ok(requests.includes(coverPath));
+    assert.equal(await page.locator('#display-source').isVisible(), true);
     assert.equal(requests.includes('/next-up'), false);
     assert.equal(requests.some((pathname) => pathname.startsWith('/art/')), false, JSON.stringify(requests.filter((p) => p.startsWith('/art/'))));
+    for (const surface of ['player-render.html', 'controller-now-playing.html', 'controller-now-playing-tablet.html', 'controller-now-playing-grid.html']) {
+      requests.length = 0;
+      await page.goto('http://display.test/' + surface + '?kiosk=1&alexa=0');
+      await page.waitForFunction(() => document.getElementById('track-title')?.textContent.includes('Local track'));
+      assert.equal(await page.locator('#btn-play').isDisabled(), false, surface);
+      assert.ok(requests.includes('/now-playing'), surface);
+      assert.ok(!requests.includes('/display/playback'), surface);
+    }
   } finally {
     await browser.close();
   }

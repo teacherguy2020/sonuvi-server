@@ -306,7 +306,10 @@ const STATIC_BASE = location.origin;
 // API endpoints
 // Display-only projection: local playback remains the default; optional external
 // providers are read-only and never change the legacy /now-playing contract.
-const NOW_PLAYING_URL = `${API_BASE}/display/playback`;
+// Only the dedicated index display opts in. Shared transport surfaces keep
+// polling the same moOde queue that their controls operate on.
+const followActiveQueue = document.body?.dataset.followActiveQueue === 'true';
+const NOW_PLAYING_URL = API_BASE + (followActiveQueue ? '/display/playback' : '/now-playing');
 const ALEXA_WAS_PLAYING_URL = `${API_BASE}/alexa/now-playing`;
 const NEXT_UP_URL     = `${API_BASE}/next-up`;
 const ALEXA_NEXT_UP_URL = `${API_BASE}/alexa/next-up`;
@@ -730,6 +733,8 @@ function setTransportToggleState(data = {}) {
 function syncDisplayReadOnly(data = {}) {
   const readOnly = data?.displayReadOnly === true;
   document.body?.classList.toggle('display-observation-read-only', readOnly);
+  const source = document.getElementById('display-source');
+  if (source) source.hidden = !(readOnly && data.displayProvider === 'openhome');
   for (const el of document.querySelectorAll('#phone-controls button, #fav-heart, #npPlaylistBtn')) {
     el.disabled = readOnly;
     if (readOnly) el.setAttribute('aria-disabled', 'true'); else el.removeAttribute('aria-disabled');
