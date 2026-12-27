@@ -93,3 +93,18 @@ or Wi-Fi network: initial track, following track, pause/stop, network loss
 Verify title/artist on HyperPixel and the Apple TV label and read-only Next Up
 on index. Check that moOde transport pages still show/control only moOde.
 Confirm that TV-as-controller and other tvOS apps do not claim the displays.
+
+### Server catalog cover negotiation
+
+Successful publisher POSTs advertise `Sonuvi-Display-Artwork: catalog-id-v1`
+on the existing 204 response. On subsequent play reports, the paired tvOS
+client may send `Sonuvi-Display-Catalog-Id: trk_…` for exact Server-library
+items only. Keep the v1 JSON unchanged; an older Server ignores this header.
+Clients clear negotiation state when the pairing or origin changes. Off and
+standalone clients require no probes, timers or requests.
+
+The Server looks up the exact ID in the mobile catalog and uses the existing
+track cover resolver. Only authorized display consumers see the image, scoped
+to the current playback lease and item; pause, stop, expiry and track changes
+invalidate earlier cover references. Missing or invalid IDs and missing covers
+keep metadata and a placeholder. Apple Music artwork is not covered.

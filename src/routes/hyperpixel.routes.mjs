@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { gzip } from 'node:zlib';
 import { promisify } from 'node:util';
 import sharp from 'sharp';
+import { APPLE_TV_ART_ROUTE } from '../lib/apple-tv-display-observer.mjs';
 import { OPENHOME_ART_ROUTE, readOpenHomeCover } from '../lib/display-playback-observer.mjs';
 
 const zip = promisify(gzip);
@@ -35,7 +36,7 @@ export function validDisplayBearer(header,key) {
 }
 // Match the stroke to the crop: a single rounded edge, not a padded inner square.
 const coverMask=Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="576" height="576"><rect width="576" height="576" rx="24" fill="white"/></svg>');
-export function registerHyperPixelRoutes(app,{port,keyFile,authorizeControllerDispatch,getPlayback = null, getOpenHomeCover = readOpenHomeCover}) {
+export function registerHyperPixelRoutes(app,{port,keyFile,authorizeControllerDispatch,getPlayback = null, getOpenHomeCover = readOpenHomeCover, getAppleTvCover = async () => null}) {
   const local= 'http://127.0.0.1:'+port;
   const get = route => fetch(local+route,{redirect:'error',signal:AbortSignal.timeout(2600)});
   let cached, inflight, nextPoll=0;
@@ -57,8 +58,8 @@ export function registerHyperPixelRoutes(app,{port,keyFile,authorizeControllerDi
       try {
         // Reuse the canonical current-art resolver; caller input is never
         // forwarded and the destination cannot leave this API.
-        if (data.displayProvider === 'openhome') {
-          const cover = await getOpenHomeCover(data);
+        if (data.displayProvider === 'openhome' || data.displayProvider === 'apple-tv') {
+          const cover = data.displayProvider === 'apple-tv' ? await getAppleTvCover(data) : await getOpenHomeCover(data);
           if (cover) art = await sharp(cover.body, {limitInputPixels:16_000_000})
             .resize(576,576,{fit:'cover'}).png().toBuffer();
         } else {
@@ -130,18 +131,20 @@ export function registerHyperPixelRoutes(app,{port,keyFile,authorizeControllerDi
       res.end(raw?f.compressed:f.png);
     } catch { res.status(503).set('Cache-Control','no-store').end(); }
   }
-  app.get(OPENHOME_ART_ROUTE, async (req,res) => {
+  const scopedCover = (path, provider, getCover) => async (req,res) => {
     res.set({'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});
     if (req.method !== 'GET' || Object.keys(req.query).length !== 1 ||
         typeof req.query.v !== 'string' || !/^[a-f0-9]{64}$/.test(req.query.v)) return res.status(404).end();
     if (!await authorizeControllerDispatch(req)) return res.status(403).end();
     try {
       const data = await getPlayback?.();
-      if (data?.displayProvider !== 'openhome' || data.displayArtUrl !== OPENHOME_ART_ROUTE + '?v=' + req.query.v) return res.status(404).end();
-      const cover = await getOpenHomeCover(data);
+      if (data?.displayProvider !== provider || data.displayArtUrl !== path + '?v=' + req.query.v) return res.status(404).end();
+      const cover = await getCover(data);
       return cover ? res.type(cover.contentType).send(cover.body) : res.status(404).end();
     } catch { return res.status(503).end(); }
-  });
+  };
+  app.get(OPENHOME_ART_ROUTE, scopedCover(OPENHOME_ART_ROUTE, 'openhome', getOpenHomeCover));
+  app.get(APPLE_TV_ART_ROUTE, scopedCover(APPLE_TV_ART_ROUTE, 'apple-tv', getAppleTvCover));
   app.get(FRAME_ROUTE,(req,res)=>respond(req,res,true));
   app.get('/display/hyperpixel.png',(req,res)=>respond(req,res,false));
 }

@@ -3477,8 +3477,10 @@ if (titleEl) {
     : String(data.displayArtUrl || data.albumArtUrl || '').trim();
 
   const observed = observedDisplaySource(data);
-  const observedCover = data.displayProvider === 'openhome' && observed && /^\/display\/openhome-cover\.jpg\?v=[a-f0-9]{64}$/.test(primary)
-    ? API_BASE + primary : '';
+  const observedCoverPath = data.displayProvider === 'apple-tv'
+    ? /^\/display\/apple-tv-cover\.jpg\?v=[a-f0-9]{64}$/
+    : /^\/display\/openhome-cover\.jpg\?v=[a-f0-9]{64}$/;
+  const observedCover = observed && observedCoverPath.test(primary) ? API_BASE + primary : '';
   // Prefer real cover art first; only fall back to alt art (station logo, etc.)
   const rawArtUrl = observed ? observedCover : globalThis.NPArt?.source(data, { head: data.__queueHead }) || (primary || alt);
   // In Alexa mode, keep full URL (including file query) so art changes per track are detected.
@@ -3648,6 +3650,7 @@ if (titleEl) {
   // Foreground: commit-on-load (fixes “missing art” races)
   // =========================
   const artKeyChanged = (effectiveArtKey !== lastAlbumArtKey);
+  if (observed && artKeyChanged) artEl?.removeAttribute('src');
   if (needsInitialPaint || artKeyChanged) {
     // Important: do NOT set lastAlbumArtKey here — only after load succeeds
     setForegroundArtWithPreload(artEl, effectiveFgUrl, effectiveArtKey, macAlbum);

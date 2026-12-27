@@ -6935,7 +6935,13 @@ async function enrichNowPlayingAbout({ artist = '', title = '', album = '', trac
   }
 }
 
-const appleTvDisplayObserver = createAppleTvDisplayObserver({ sessionRegistry: deviceSessions });
+const appleTvDisplayObserver = createAppleTvDisplayObserver({
+  sessionRegistry: deviceSessions,
+  resolveCover: async id => {
+    const file = await mobileCatalog.catalogFileForTrackId(id);
+    return file ? readCatalogArtworkForTrack(file) : null;
+  },
+});
 registerAppleTvDisplayPublisher(app, { observer: appleTvDisplayObserver, enabled: MOBILE_API_ENABLED, secret: MOBILE_API_SECRET, sessionRegistry: deviceSessions });
 const displayPlaybackObserver = createDisplayPlaybackObserver({
   readAppleTv: () => appleTvDisplayObserver.sample(),
@@ -6958,7 +6964,8 @@ app.get('/display/playback', async (_req, res) => {
 });
 registerHyperPixelRoutes(app, { port:PORT, authorizeControllerDispatch,
   keyFile:path.join(path.dirname(RUNTIME_CONFIG_PATH), 'hyperpixel-display.key'),
-  getPlayback: () => displayPlaybackObserver.sample() });
+  getPlayback: () => displayPlaybackObserver.sample(),
+  getAppleTvCover: data => appleTvDisplayObserver.readCover(data) });
 
 app.get('/now-playing', async (req, res) => {
   const macMusic = currentMacMusic();
@@ -9044,7 +9051,7 @@ const getBrowseIndex = runtimeBrowseIndex.getBrowseIndex;
 configureBrowseIndexQuality({ getAudioQualityRecord: sourceAudioProbe.getRecord });
 const dlnaConfigured = ENABLE_DLNA_MEDIA_SERVER && !RUNTIME_CAPABILITIES.rehearsal && isPrivateLanAddress(DLNA_LAN_ADDRESS) && Number.isInteger(DLNA_PORT) && DLNA_PORT > 0 && DLNA_PORT <= 65535;
 const dlnaArtworkDependencies = { MOODE_BASE_URL, normalizeCoverUrl, dispatcherForUrl, agentForUrl, normalizeArtKey, updateArtCacheIfNeeded, artPath640ForKey, safeIsFile };
-async function readDlnaArtworkForTrack(file) {
+async function readCatalogArtworkForTrack(file) {
   let statusCode = 500;
   let body = null;
   const headers = new Map();
@@ -9058,7 +9065,7 @@ async function readDlnaArtworkForTrack(file) {
   const contentType = headers.get('content-type') || '';
   return statusCode === 200 && body?.length && contentType.startsWith('image/') ? { body, contentType } : null;
 }
-const dlnaMediaServer = createDlnaMediaServer({ enabled: dlnaConfigured, getBrowseIndex: () => getBrowseIndex(MPD_HOST), resolveFile: async (file) => mpdFileToLocalPath(file), readArtworkForTrack: readDlnaArtworkForTrack, mountRoot: PI4_MOUNT_BASE, identityPath: RUNTIME_STATE_PATHS.dlnaMediaServerIdentityPath, localAddress: DLNA_LAN_ADDRESS, port: DLNA_PORT, log });
+const dlnaMediaServer = createDlnaMediaServer({ enabled: dlnaConfigured, getBrowseIndex: () => getBrowseIndex(MPD_HOST), resolveFile: async (file) => mpdFileToLocalPath(file), readArtworkForTrack: readCatalogArtworkForTrack, mountRoot: PI4_MOUNT_BASE, identityPath: RUNTIME_STATE_PATHS.dlnaMediaServerIdentityPath, localAddress: DLNA_LAN_ADDRESS, port: DLNA_PORT, log });
 const dlnaApp = express();
 dlnaApp.get('/icons/app-192.png', (_req, res) => res.sendFile(path.join(resolveRuntimePublicWebRoot(), 'icons', 'app-192.png')));
 dlnaMediaServer.register(dlnaApp, express);
@@ -9088,7 +9095,7 @@ const startDlnaRuntime = () => dlnaRuntime.start();
 
 const INTERNAL_ALEXA_PLAYBACK_INTENT = crypto.randomBytes(32).toString('base64url');
 
-registerMobileRoutes(app, {
+const mobileCatalog = registerMobileRoutes(app, {
   localTrust: pairingLocalTrust,
   sessionRegistry: deviceSessions,
   enabled: MOBILE_API_ENABLED,

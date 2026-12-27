@@ -77,3 +77,81 @@ test('an unconfigured endpoint is unavailable even with a paired credential', as
   });
   assert.equal(response.status, 404);
 });
+
+test('negotiates catalog artwork without changing JSON; cover routes and frames use only the active lease', async t => {
+  const { registerHyperPixelRoutes } = await import('../src/routes/hyperpixel.routes.mjs');
+  const { validControllerTarget } = await import('../src/lib/controller-browser-dispatch.mjs');
+  const sharp = (await import('sharp')).default;
+  const cover = await sharp({create: {width: 20, height: 20, channels: 3, background: '#cc2222'}}).jpeg().toBuffer();
+  let now = 0;
+  const secret = 'test-secret', deviceId = 'device-tv', sessionId = 'live-session';
+  const id = 'trk_' + 'a'.repeat(32);
+  const unknown = 'trk_' + 'b'.repeat(32);
+  const sessionRegistry = { accepts: () => true };
+  const resolved = [];
+  let delay;
+  const observer = createAppleTvDisplayObserver({ deviceId, sessionRegistry, now: () => now, resolveCover: async value => {
+    resolved.push(value);
+    if (delay) await delay;
+    return value === id ? { body: cover, contentType: 'image/jpeg' } : null;
+  } });
+  const app = express();
+  app.use(express.json());
+  app.get('/config/runtime', (_req, res) => res.json({}));
+  app.get('/art/current.jpg', () => assert.fail('Apple TV cannot use moOde current art'));
+  registerAppleTvDisplayPublisher(app, { observer, enabled: true, secret, sessionRegistry });
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const {port} = server.address();
+  const origin = 'http://127.0.0.1:' + port;
+  const browser = {'x-test-display': 'authorized'};
+  registerHyperPixelRoutes(app, {port, authorizeControllerDispatch: req => req.get('x-test-display') === 'authorized',
+    getPlayback: () => observer.sample(), getAppleTvCover: data => observer.readCover(data)});
+  const active = { state: 'play', itemId: 'playing-1', title: 'TV song' };
+  const post = (body, catalog, device = deviceId) => fetch(origin + APPLE_TV_DISPLAY_PATH, {method: 'POST', headers: {
+    Authorization: 'Bearer ' + createMobileSessionToken({secret, deviceId: device, sessionId}),
+    'Content-Type': 'application/json', ...(catalog ? {'Sonuvi-Display-Catalog-Id': catalog} : {}),
+  }, body: JSON.stringify(body)});
+  const old = await post(active);
+  assert.equal(old.status, 204);
+  assert.equal(old.headers.get('Sonuvi-Display-Artwork'), 'catalog-id-v1');
+  assert.equal(observer.sample().suppressArt, true);
+  assert.equal((await post(active, id, 'wrong-device')).headers.has('Sonuvi-Display-Artwork'), false);
+  assert.equal((await post(active, 'http://example.invalid/cover')).status, 204);
+  assert.equal(observer.sample().suppressArt, true);
+  assert.deepEqual(resolved, []);
+  assert.equal((await post(active, id)).status, 204);
+  const first = observer.sample().displayArtUrl;
+  assert.ok(validControllerTarget(first));
+  assert.ok(!JSON.stringify(observer.sample()).includes(id));
+  assert.equal((await fetch(origin + first)).status, 403);
+  assert.equal((await fetch(origin + first + '&url=other', {headers: browser})).status, 404);
+  const protectedCover = await fetch(origin + first, {headers: browser});
+  assert.equal(protectedCover.status, 200);
+  assert.deepEqual(Buffer.from(await protectedCover.arrayBuffer()), cover);
+  const png = await fetch(origin + '/display/hyperpixel.png', {headers:browser});
+  const pixels = await sharp(Buffer.from(await png.arrayBuffer())).raw().toBuffer();
+  assert.ok(pixels[(300 * 720 + 360) * 3] > 175, 'HyperPixel has the red catalog cover');
+  await post({...active, elapsed: 5}, id);
+  assert.equal(observer.sample().displayArtUrl, first, 'heartbeat keeps version and cache');
+  assert.deepEqual(resolved, [id]);
+  await post({...active, itemId: 'different'}, unknown);
+  const second = observer.sample().displayArtUrl;
+  assert.notEqual(second, first);
+  assert.equal((await fetch(origin + first, {headers: browser})).status, 404);
+  assert.equal((await fetch(origin + second, {headers: browser})).status, 404);
+  assert.equal(observer.sample().title, 'TV song');
+  let release;
+  delay = new Promise(resolve => { release = resolve; });
+  await post({...active, itemId: 'late'}, id);
+  const late = observer.readCover(observer.sample());
+  await Promise.resolve();
+  await post({state: 'pause'}, id);
+  release();
+  assert.equal(await late, null, 'late cover cannot outlive pause');
+  await post(active, id);
+  const expiry = observer.sample().displayArtUrl;
+  now = 12000;
+  assert.equal((await fetch(origin + expiry, {headers: browser})).status, 404);
+});
