@@ -215,7 +215,7 @@ import express from 'express';
 import cors from 'cors';
 import sharp from 'sharp';
 import { registerHyperPixelRoutes } from './src/routes/hyperpixel.routes.mjs';
-import { createDisplayPlaybackObserver } from './src/lib/display-playback-observer.mjs';
+import { createDisplayPlaybackObserver, OpenHomeDisplayObserver } from './src/lib/display-playback-observer.mjs';
 let mainRuntimeCapabilities = null;
 const nativeExecFileP = promisify(execFile);
 
@@ -6932,6 +6932,11 @@ async function enrichNowPlayingAbout({ artist = '', title = '', album = '', trac
 }
 
 const displayPlaybackObserver = createDisplayPlaybackObserver({
+  openHome: new OpenHomeDisplayObserver({
+    localArtworkOrigin: ENABLE_DLNA_MEDIA_SERVER && !RUNTIME_CAPABILITIES.rehearsal &&
+      isPrivateLanAddress(DLNA_LAN_ADDRESS) && Number.isInteger(DLNA_PORT) && DLNA_PORT > 0 && DLNA_PORT <= 65535
+      ? new URL(`http://${DLNA_LAN_ADDRESS}:${DLNA_PORT}`).origin : undefined,
+  }),
   readLocal: async () => {
     const response = await fetch(`http://127.0.0.1:${PORT}/now-playing`, { redirect: 'error', signal: AbortSignal.timeout(2600) });
     if (!response.ok) return null;

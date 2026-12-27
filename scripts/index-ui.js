@@ -1076,6 +1076,13 @@ async function bootThenStart() {
     return;
   }
 
+  // The observer's cover is already a display URL, not local current artwork.
+  if (data.displayProvider === 'openhome' && data.displayReadOnly === true) {
+    try { updateUI(data); } catch (e) { console.warn('updateUI failed during boot', e); }
+    startNowPlayingPoll();
+    return;
+  }
+
   const firstArtUrl = globalThis.NPArt?.source(data, { head: data.__queueHead }) ||
     ((data.albumArtUrl && String(data.albumArtUrl).trim())
       ? String(data.albumArtUrl).trim()
@@ -3453,10 +3460,13 @@ if (titleEl) {
     ? String(qThumb || data.displayArtUrl || data.albumArtUrl || '').trim()
     : String(data.displayArtUrl || data.albumArtUrl || '').trim();
 
+  const observed = data.displayProvider === 'openhome' && data.displayReadOnly === true;
+  const observedCover = observed && /^\/display\/openhome-cover\.jpg\?v=[a-f0-9]{64}$/.test(primary)
+    ? API_BASE + primary : '';
   // Prefer real cover art first; only fall back to alt art (station logo, etc.)
-  const rawArtUrl = globalThis.NPArt?.source(data, { head: data.__queueHead }) || (primary || alt);
+  const rawArtUrl = observed ? observedCover : globalThis.NPArt?.source(data, { head: data.__queueHead }) || (primary || alt);
   // In Alexa mode, keep full URL (including file query) so art changes per track are detected.
-  const artKey = data.alexaMode ? String(rawArtUrl || '').trim() : normalizeArtKey(rawArtUrl);
+  const artKey = (observed || data.alexaMode) ? String(rawArtUrl || '').trim() : normalizeArtKey(rawArtUrl);
   const appleUrl = globalThis.NPArt?.appleMusicUrl(data) || String(data.radioItunesUrl || data.itunesUrl || data.radioAppleMusicUrl || '').trim();
   const directRadioFallback = isRadio && !appleUrl && /^https?:\/\//i.test(rawArtUrl)
     ? rawArtUrl
@@ -3464,7 +3474,7 @@ if (titleEl) {
 
   const continuityArtist = String(data.albumArtist || data.albumartist || data.artist || '').trim().toLowerCase();
   const continuityAlbum  = String(data.album || '').trim().toLowerCase();
-  const continuityKey = (!isRadio && !isAirplay && !isYouTubeStreamMode(data) && !podcastTrack && continuityAlbum)
+  const continuityKey = (!observed && !isRadio && !isAirplay && !isYouTubeStreamMode(data) && !podcastTrack && continuityAlbum)
     ? `${continuityArtist}|${continuityAlbum}`
     : '';
   const macAlbum = data.isMacMusic ? macAlbumKey(data) : '';
@@ -3481,12 +3491,12 @@ if (titleEl) {
     );
 
   // Build URLs
-  const bgArtUrl = ENABLE_BACKGROUND_ART && artKey
+  const bgArtUrl = observed ? observedCover : ENABLE_BACKGROUND_ART && artKey
     ? (globalThis.NPArt?.background(data, { base: API_BASE, head: data.__queueHead }) ||
       `${API_BASE}/art/current_bg_640_blur.jpg?v=${encodeURIComponent(String(rawArtUrl || artKey || ''))}`)
     : '';
 
-  const fgUrl = globalThis.NPArt?.foreground(data, { base: API_BASE, head: data.__queueHead }) ||
+  const fgUrl = observed ? observedCover : globalThis.NPArt?.foreground(data, { base: API_BASE, head: data.__queueHead }) ||
     ((isAirplay && !IS_PUBLIC && rawArtUrl)
       ? rawArtUrl
       : (data.alexaMode
@@ -3528,7 +3538,9 @@ if (titleEl) {
   }
 
   // Motion lock: once motion is proven for a context, keep using it for that same context.
-  if (motionKey && motionLockTrackKey === motionKey && motionLockMp4) {
+  if (observed) {
+    setMotionArtVideo('', effectiveFgUrl);
+  } else if (motionKey && motionLockTrackKey === motionKey && motionLockMp4) {
     setMotionArtVideo(motionLockMp4, effectiveFgUrl || rawArtUrl, motionKey);
   } else if (motionArtEnabled()) {
     if (isRadio && appleUrl) {

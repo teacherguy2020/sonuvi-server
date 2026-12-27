@@ -1,4 +1,5 @@
 import net from 'node:net';
+import { createHash } from 'node:crypto';
 
 import {
   buildSoapEnvelope,
@@ -42,6 +43,38 @@ export function configuredOpenHomeEndpoint(raw) {
   try { url = new URL(value); } catch { return null; }
   if (url.protocol !== 'http:' || url.username || url.password || url.search || url.hash || !privateAddress(url.hostname) || url.port === '0') return null;
   return url;
+}
+
+export const OPENHOME_ART_ROUTE = '/display/openhome-cover.jpg';
+const artSource = Symbol('OpenHome local cover');
+
+function localCover(raw, origin) {
+  if (!origin || typeof raw !== 'string' || raw.length > 4096) return null;
+  try {
+    const url = new URL(raw);
+    if (url.origin !== origin || url.username || url.password || url.search || url.hash ||
+        !/^\/dlna\/artwork\/track(?:%3a|:)[A-Za-z0-9_-]+$/i.test(url.pathname)) return null;
+    return url;
+  } catch { return null; }
+}
+
+export async function readOpenHomeCover(data, fetchImpl = fetch) {
+  const url = data?.[artSource];
+  if (!url || data.displayProvider !== 'openhome' || data.suppressArt) return null;
+  const response = await fetchImpl(url, { redirect: 'error', signal: AbortSignal.timeout(2200) });
+  const contentType = response.headers.get('content-type');
+  if (!response.ok || !response.body || !['image/jpeg', 'image/png', 'image/webp'].includes(contentType)) {
+    await response.body?.cancel();
+    return null;
+  }
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of response.body) {
+    size += chunk.length;
+    if (size > 5_000_000) return null;
+    chunks.push(chunk);
+  }
+  return size ? { body: Buffer.concat(chunks), contentType } : null;
 }
 
 function parseIds(value) {
@@ -112,7 +145,7 @@ function selectOpenHomeServices(description, endpoint) {
   return null;
 }
 
-export function openHomeDisplayPayload({ id, ids, transportState, time, current, next, observedAt = Date.now() } = {}) {
+export function openHomeDisplayPayload({ id, ids, transportState, time, current, next, localArtworkOrigin, observedAt = Date.now() } = {}) {
   const playbackState = state(transportState);
   if (!playbackState || !Number.isSafeInteger(id)) return null;
   const currentItem = current && typeof current === 'object' ? current : {};
@@ -123,8 +156,13 @@ export function openHomeDisplayPayload({ id, ids, transportState, time, current,
   if (active && !cleanText(currentItem.title)) return null;
   const timeValues = time && typeof time === 'object' ? time : { Seconds: time };
   const duration = validNumber(timeValues.Duration) ?? validNumber(currentItem.durationSeconds) ?? 0;
+  const cover = active ? localCover(currentItem.artworkUrl, localArtworkOrigin) : null;
   return {
-    source: 'openhome-observer', displayProvider: 'openhome', displayReadOnly: true, suppressArt: true,
+    source: 'openhome-observer', displayProvider: 'openhome', displayReadOnly: true, suppressArt: !cover,
+    ...(cover ? {
+      [artSource]: cover.href,
+      displayArtUrl: OPENHOME_ART_ROUTE + '?v=' + createHash('sha256').update(cover.href).digest('hex'),
+    } : {}),
     state: playbackState, status: playbackState, title: cleanText(currentItem.title),
     artist: cleanText(currentItem.artist || currentItem.creator), album: cleanText(currentItem.album),
     file: `openhome:${id}`, isStream: true, isUpnp: true, streamKind: 'upnp',
@@ -136,9 +174,10 @@ export function openHomeDisplayPayload({ id, ids, transportState, time, current,
 }
 
 export class OpenHomeDisplayObserver {
-  constructor({ endpoint = process.env.SONUVI_OPENHOME_DISPLAY_ENDPOINT, fetchImpl = globalThis.fetch, now = () => Date.now(), timeoutMs = REQUEST_TIMEOUT_MS } = {}) {
+  constructor({ endpoint = process.env.SONUVI_OPENHOME_DISPLAY_ENDPOINT, fetchImpl = globalThis.fetch, now = () => Date.now(), timeoutMs = REQUEST_TIMEOUT_MS, localArtworkOrigin } = {}) {
     this.endpoint = configuredOpenHomeEndpoint(endpoint);
     this.fetchImpl = fetchImpl;
+    this.localArtworkOrigin = localArtworkOrigin;
     this.now = now;
     this.timeoutMs = Math.max(250, Math.min(3000, Number(timeoutMs) || REQUEST_TIMEOUT_MS));
     this.cached = null;
@@ -213,7 +252,7 @@ export class OpenHomeDisplayObserver {
     }
     let next = null;
     try { next = nextReply ? (parseDidlLite(String(nextReply.Metadata || '')).find((item) => item.kind === 'item') || null) : null; } catch {}
-    return openHomeDisplayPayload({ id, ids: queue.ids, transportState, time: timeReply, current, next, observedAt: this.now() });
+    return openHomeDisplayPayload({ id, ids: queue.ids, transportState, time: timeReply, current, next, localArtworkOrigin: this.localArtworkOrigin, observedAt: this.now() });
   }
 
   async sample() {

@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import sharp from 'sharp';
 import { chromium } from 'playwright';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -12,6 +13,9 @@ test('OpenHome browser projection uses observed next-up and never requests local
   try {
     const page = await browser.newPage();
     const requests = [];
+    const coverPath = '/display/openhome-cover.jpg';
+    const coverUrl = coverPath + '?v=' + 'a'.repeat(64);
+    const cover = await sharp({create:{width:24,height:24,channels:3,background:'red'}}).jpeg().toBuffer();
     await page.route('**/*', async (route) => {
       const url = new URL(route.request().url());
       if (url.origin !== 'http://display.test') return route.abort();
@@ -19,7 +23,8 @@ test('OpenHome browser projection uses observed next-up and never requests local
       const json = (value) => route.fulfill({ json: value });
       if (url.pathname === '/__controller/config.js') return route.fulfill({ contentType: 'text/javascript', body: 'globalThis.SonuviControllerWeb=true;' });
       if (url.pathname === '/__controller/session') return json({ authenticated: true, role: 'controller', csrfToken: 'fixture' });
-      if (url.pathname === '/display/playback') return json({ state: 'play', title: 'Current', artist: 'Artist', file: 'openhome:7', isStream: true, isUpnp: true, streamKind: 'upnp', displayProvider: 'openhome', displayReadOnly: true, suppressArt: true, nextTitle: 'Observed next', nextArtist: 'Next artist' });
+      if (url.pathname === '/display/playback') return json({ state: 'play', title: 'Current', artist: 'Artist', file: 'openhome:7', isStream: true, isUpnp: true, streamKind: 'upnp', displayProvider: 'openhome', displayReadOnly: true, displayArtUrl: coverUrl, nextTitle: 'Observed next', nextArtist: 'Next artist' });
+      if (url.pathname === coverPath) return route.fulfill({contentType:'image/jpeg',body:cover});
       if (url.pathname === '/config/runtime') return json({ ok: true, config: { display: {}, features: { ratings: false, albumPersonnel: false } } });
       if (url.pathname === '/config/diagnostics/queue') return json({ ok: true, items: [] });
       const file = path.resolve(root, `.${url.pathname}`);
@@ -32,8 +37,10 @@ test('OpenHome browser projection uses observed next-up and never requests local
     await page.waitForFunction(() => document.getElementById('next-up-text')?.textContent.includes('Observed next'));
     assert.equal(await page.locator('#fav-heart').isDisabled(), true);
     assert.equal(await page.locator('#btn-play').isDisabled(), true);
+    await page.waitForFunction(() => document.getElementById('album-art')?.naturalWidth === 24);
+    assert.ok(requests.includes(coverPath));
     assert.equal(requests.includes('/next-up'), false);
-    assert.equal(requests.some((pathname) => pathname.startsWith('/art/')), false);
+    assert.equal(requests.some((pathname) => pathname.startsWith('/art/')), false, JSON.stringify(requests.filter((p) => p.startsWith('/art/'))));
   } finally {
     await browser.close();
   }

@@ -99,3 +99,30 @@ test('selection switches to the sole playing renderer and never lets stopped ext
   assert.equal((await createDisplayPlaybackObserver({ readLocal: async () => localPlaying, openHome: activeExternal, preferOpenHome: true }).sample()).title, 'Remote');
   assert.equal((await createDisplayPlaybackObserver({ readLocal: async () => ({ _stale: true }), openHome: activeExternal }).sample()).title, 'Remote');
 });
+
+test('observed cover is limited to the local Sonuvi DLNA artwork route', async () => {
+  const {openHomeDisplayPayload, readOpenHomeCover} = await import('../src/lib/display-playback-observer.mjs');
+  const origin = 'http://10.0.0.4:3102';
+  const good = origin + '/dlna/artwork/track%3AZmlsZQ';
+  const payload = (artworkUrl, transportState = 'Playing') => openHomeDisplayPayload({
+    id: 7, ids: [7], transportState, current: {title:'Current', artworkUrl}, localArtworkOrigin: origin,
+  });
+  const current = payload(good);
+  assert.match(current.displayArtUrl, /^\/display\/openhome-cover\.jpg\?v=[a-f0-9]{64}$/);
+  assert.equal(current.suppressArt, false);
+  assert.ok(!JSON.stringify(current).includes(origin));
+  const cover = await readOpenHomeCover(current, async (url, opts) => {
+    assert.equal(url, good);
+    assert.equal(opts.redirect, 'error');
+    return new Response('cover fixture', {headers:{'content-type':'image/jpeg'}});
+  });
+  assert.equal(String(cover.body), 'cover fixture');
+  for (const raw of [good+'?x=1',good+'#x',good.replace('/artwork/','/media/'),
+    good.replace('10.0.0.4','10.0.0.5'),good.replace('://','://user@'),good.replace('http:','https:')]) {
+    const invalid = payload(raw);
+    assert.equal(invalid.suppressArt, true);
+    assert.equal(invalid.displayArtUrl, undefined);
+    assert.equal(await readOpenHomeCover(invalid, () => assert.fail('Unexpected request')), null);
+  }
+  assert.equal(payload(good, 'Stopped').suppressArt, true);
+});

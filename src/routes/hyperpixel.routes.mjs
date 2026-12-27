@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { gzip } from 'node:zlib';
 import { promisify } from 'node:util';
 import sharp from 'sharp';
+import { OPENHOME_ART_ROUTE, readOpenHomeCover } from '../lib/display-playback-observer.mjs';
 
 const zip = promisify(gzip);
 export const FRAME_ROUTE = '/v1/displays/hyperpixel/frame';
@@ -34,7 +35,7 @@ export function validDisplayBearer(header,key) {
 }
 // Match the stroke to the crop: a single rounded edge, not a padded inner square.
 const coverMask=Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="576" height="576"><rect width="576" height="576" rx="24" fill="white"/></svg>');
-export function registerHyperPixelRoutes(app,{port,keyFile,authorizeControllerDispatch,getPlayback = null}) {
+export function registerHyperPixelRoutes(app,{port,keyFile,authorizeControllerDispatch,getPlayback = null, getOpenHomeCover = readOpenHomeCover}) {
   const local= 'http://127.0.0.1:'+port;
   const get = route => fetch(local+route,{redirect:'error',signal:AbortSignal.timeout(2600)});
   let cached, inflight, nextPoll=0;
@@ -56,17 +57,23 @@ export function registerHyperPixelRoutes(app,{port,keyFile,authorizeControllerDi
       try {
         // Reuse the canonical current-art resolver; caller input is never
         // forwarded and the destination cannot leave this API.
-        const r=await get('/art/current.jpg');
-        if (!r.ok || !r.body) throw Error('Artwork unavailable');
-        let length=0;
-        const chunks=[];
-        for await(const chunk of r.body) {
-          length+=chunk.length;
-          if(length>5_000_000) throw Error('Artwork too large');
-          chunks.push(chunk);
+        if (data.displayProvider === 'openhome') {
+          const cover = await getOpenHomeCover(data);
+          if (cover) art = await sharp(cover.body, {limitInputPixels:16_000_000})
+            .resize(576,576,{fit:'cover'}).png().toBuffer();
+        } else {
+          const r=await get('/art/current.jpg');
+          if (!r.ok || !r.body) throw Error('Artwork unavailable');
+          let length=0;
+          const chunks=[];
+          for await(const chunk of r.body) {
+            length+=chunk.length;
+            if(length>5_000_000) throw Error('Artwork too large');
+            chunks.push(chunk);
+          }
+          art=await sharp(Buffer.concat(chunks),{limitInputPixels:16_000_000})
+            .resize(576,576,{fit:'cover'}).png().toBuffer();
         }
-        art=await sharp(Buffer.concat(chunks),{limitInputPixels:16_000_000})
-          .resize(576,576,{fit:'cover'}).png().toBuffer();
       } catch {}
     }
     // Blur at half resolution to save server work, then upscale. The Zero
@@ -123,6 +130,18 @@ export function registerHyperPixelRoutes(app,{port,keyFile,authorizeControllerDi
       res.end(raw?f.compressed:f.png);
     } catch { res.status(503).set('Cache-Control','no-store').end(); }
   }
+  app.get(OPENHOME_ART_ROUTE, async (req,res) => {
+    res.set({'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});
+    if (req.method !== 'GET' || Object.keys(req.query).length !== 1 ||
+        typeof req.query.v !== 'string' || !/^[a-f0-9]{64}$/.test(req.query.v)) return res.status(404).end();
+    if (!await authorizeControllerDispatch(req)) return res.status(403).end();
+    try {
+      const data = await getPlayback?.();
+      if (data?.displayProvider !== 'openhome' || data.displayArtUrl !== OPENHOME_ART_ROUTE + '?v=' + req.query.v) return res.status(404).end();
+      const cover = await getOpenHomeCover(data);
+      return cover ? res.type(cover.contentType).send(cover.body) : res.status(404).end();
+    } catch { return res.status(503).end(); }
+  });
   app.get(FRAME_ROUTE,(req,res)=>respond(req,res,true));
   app.get('/display/hyperpixel.png',(req,res)=>respond(req,res,false));
 }
