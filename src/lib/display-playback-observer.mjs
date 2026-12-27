@@ -2,6 +2,7 @@ import net from 'node:net';
 
 import {
   buildSoapEnvelope,
+  parseDeviceDescription,
   parseDidlLite,
   parseSoapResponse,
   requestTextBounded,
@@ -16,6 +17,7 @@ const MAX_METADATA_CHARS = 96;
 const SAMPLE_TTL_MS = 1500;
 const REQUEST_TIMEOUT_MS = 1200;
 const MAX_SOAP_BYTES = 256 * 1024;
+const MAX_DESCRIPTION_BYTES = 256 * 1024;
 
 function cleanText(value, max = MAX_METADATA_CHARS) {
   return Array.from(String(value ?? '').replace(/[\x00-\x1f]/g, ' ').trim()).slice(0, max).join('');
@@ -32,32 +34,32 @@ function privateAddress(address) {
   return normalized.startsWith('fc') || normalized.startsWith('fd') || normalized.startsWith('fe80:');
 }
 
-/** An opt-in endpoint must be a literal LAN address; names avoid DNS rebinding ambiguity. */
+/** An opt-in endpoint is a literal private-LAN HTTP device-description URL. */
 export function configuredOpenHomeEndpoint(raw) {
   const value = String(raw || '').trim();
   if (!value || value.length > 2048) return null;
   let url;
   try { url = new URL(value); } catch { return null; }
-  if (url.protocol !== 'http:' || url.username || url.password || url.search || url.hash || !privateAddress(url.hostname)) return null;
-  url.pathname = `${url.pathname.replace(/\/+$/, '')}/`;
+  if (url.protocol !== 'http:' || url.username || url.password || url.search || url.hash || !privateAddress(url.hostname) || url.port === '0') return null;
   return url;
-}
-
-function serviceUrl(endpoint, service) {
-  return new URL(`openhome.org-${service[0].toUpperCase()}${service.slice(1)}-1/control`, endpoint).toString();
 }
 
 function parseIds(value) {
   const raw = String(value || '').trim();
   if (!raw || raw.length > 8192) return [];
   if (/^\d+(?:[\s,]+\d+)*$/.test(raw)) return raw.split(/[\s,]+/).map(Number).filter(Number.isSafeInteger).slice(0, 500);
-  // OpenHome's IdArray is normally a base64 array of UInt32LE values.
   if (!/^[A-Za-z0-9+/]+={0,2}$/.test(raw)) return [];
   const bytes = Buffer.from(raw, 'base64');
   if (!bytes.length || bytes.length > 4096 || bytes.length % 4) return [];
   const ids = [];
-  for (let offset = 0; offset < bytes.length && ids.length < 500; offset += 4) ids.push(bytes.readUInt32LE(offset));
+  // OpenHome Playlist:1 IdArray is an array of UInt32 in network byte order.
+  for (let offset = 0; offset < bytes.length && ids.length < 500; offset += 4) ids.push(bytes.readUInt32BE(offset));
   return ids;
+}
+
+function queueSnapshot(reply = {}) {
+  const token = cleanText(reply.Token, 128);
+  return { token, ids: parseIds(reply.Array ?? reply.IdArray) };
 }
 
 function number(value) {
@@ -73,6 +75,28 @@ function state(value) {
   return '';
 }
 
+function safeControlUrl(raw, endpoint) {
+  try {
+    const url = new URL(String(raw || ''));
+    if (url.protocol !== 'http:' || url.username || url.password || url.origin !== endpoint.origin) return null;
+    return url;
+  } catch { return null; }
+}
+
+function selectOpenHomeServices(description, endpoint) {
+  for (const device of description?.devices || []) {
+    const selected = {};
+    for (const [name, serviceType] of Object.entries(SERVICE_TYPES)) {
+      const service = (device.services || []).find((candidate) => candidate?.serviceType === serviceType);
+      const controlUrl = safeControlUrl(service?.controlUrl, endpoint);
+      if (!controlUrl) break;
+      selected[name] = { serviceType, controlUrl };
+    }
+    if (Object.keys(selected).length === Object.keys(SERVICE_TYPES).length) return selected;
+  }
+  return null;
+}
+
 export function openHomeDisplayPayload({ id, ids, transportState, time, current, next, observedAt = Date.now() } = {}) {
   const playbackState = state(transportState);
   if (!playbackState || !Number.isSafeInteger(id)) return null;
@@ -83,27 +107,14 @@ export function openHomeDisplayPayload({ id, ids, transportState, time, current,
   // as a current item; torn/empty reads fall back to the local display source.
   if (active && !cleanText(currentItem.title)) return null;
   return {
-    source: 'openhome-observer',
-    displayProvider: 'openhome',
-    displayReadOnly: true,
-    suppressArt: true,
-    state: playbackState,
-    status: playbackState,
-    title: cleanText(currentItem.title),
-    artist: cleanText(currentItem.artist || currentItem.creator),
-    album: cleanText(currentItem.album),
-    file: `openhome:${id}`,
-    isStream: true,
-    isUpnp: true,
-    streamKind: 'upnp',
-    elapsed: number(time),
-    duration: number(currentItem.durationSeconds),
-    currentId: id,
+    source: 'openhome-observer', displayProvider: 'openhome', displayReadOnly: true, suppressArt: true,
+    state: playbackState, status: playbackState, title: cleanText(currentItem.title),
+    artist: cleanText(currentItem.artist || currentItem.creator), album: cleanText(currentItem.album),
+    file: `openhome:${id}`, isStream: true, isUpnp: true, streamKind: 'upnp',
+    elapsed: number(time), duration: number(currentItem.durationSeconds), currentId: id,
     queueIds: Array.isArray(ids) ? ids.slice(0, 500) : [],
-    nextTitle: cleanText(nextItem.title),
-    nextArtist: cleanText(nextItem.artist || nextItem.creator),
-    nextAlbum: cleanText(nextItem.album),
-    observedAt,
+    nextTitle: cleanText(nextItem.title), nextArtist: cleanText(nextItem.artist || nextItem.creator),
+    nextAlbum: cleanText(nextItem.album), observedAt,
   };
 }
 
@@ -115,19 +126,44 @@ export class OpenHomeDisplayObserver {
     this.timeoutMs = Math.max(250, Math.min(3000, Number(timeoutMs) || REQUEST_TIMEOUT_MS));
     this.cached = null;
     this.inflight = null;
+    this.services = null;
+    this.servicesInflight = null;
   }
 
   enabled() { return Boolean(this.endpoint); }
 
+  async validatePinnedUrl(raw) {
+    const url = new URL(String(raw || ''));
+    if (!this.endpoint || url.protocol !== 'http:' || url.username || url.password || url.origin !== this.endpoint.origin) {
+      throw new Error('OpenHome URL is outside the pinned renderer origin');
+    }
+    return url;
+  }
+
+  async resolveServices() {
+    if (this.services) return this.services;
+    if (!this.servicesInflight) this.servicesInflight = (async () => {
+      const xml = await requestTextBounded(this.endpoint.toString(), {
+        fetchImpl: this.fetchImpl, validateUrl: (url) => this.validatePinnedUrl(url), method: 'GET',
+        timeoutMs: this.timeoutMs, maxBytes: MAX_DESCRIPTION_BYTES,
+      });
+      const services = selectOpenHomeServices(parseDeviceDescription(xml, { location: this.endpoint.toString() }), this.endpoint);
+      if (!services) throw new Error('Pinned renderer does not expose required OpenHome services');
+      this.services = services;
+      return services;
+    })().finally(() => { this.servicesInflight = null; });
+    return this.servicesInflight;
+  }
+
   async soap(service, action, args = {}) {
-    const body = buildSoapEnvelope(SERVICE_TYPES[service], action, args);
-    const response = await requestTextBounded(serviceUrl(this.endpoint, service), {
-      fetchImpl: this.fetchImpl,
-      method: 'POST',
-      headers: { 'Content-Type': 'text/xml; charset="utf-8"', SOAPAction: `"${SERVICE_TYPES[service]}#${action}"` },
-      body,
-      timeoutMs: this.timeoutMs,
-      maxBytes: MAX_SOAP_BYTES,
+    const services = await this.resolveServices();
+    const selected = services?.[service];
+    if (!selected) throw new Error('OpenHome service is unavailable');
+    const body = buildSoapEnvelope(selected.serviceType, action, args);
+    const response = await requestTextBounded(selected.controlUrl.toString(), {
+      fetchImpl: this.fetchImpl, validateUrl: (url) => this.validatePinnedUrl(url), method: 'POST',
+      headers: { 'Content-Type': 'text/xml; charset="utf-8"', SOAPAction: `"${selected.serviceType}#${action}"` },
+      body, timeoutMs: this.timeoutMs, maxBytes: MAX_SOAP_BYTES,
     });
     return parseSoapResponse(response, action);
   }
@@ -135,38 +171,34 @@ export class OpenHomeDisplayObserver {
   async read() {
     if (!this.endpoint) return null;
     const [idReply, idsReply, transportReply, timeReply] = await Promise.all([
-      this.soap('playlist', 'Id'),
-      this.soap('playlist', 'IdArray'),
-      this.soap('transport', 'TransportState'),
-      this.soap('time', 'Time'),
+      this.soap('playlist', 'Id'), this.soap('playlist', 'IdArray'),
+      this.soap('transport', 'TransportState'), this.soap('time', 'Time'),
     ]);
     const rawId = String(idReply.Id || '').trim();
     if (!/^\d+$/.test(rawId)) return null;
     const id = Number(rawId);
-    const ids = parseIds(idsReply.IdArray);
-    const index = ids.indexOf(id);
-    if (!Number.isSafeInteger(id) || id <= 0 || index < 0) return null;
-    const nextId = ids[index + 1];
-    const [currentReply, nextReply, confirmation] = await Promise.all([
+    const queue = queueSnapshot(idsReply);
+    const index = queue.ids.indexOf(id);
+    if (!Number.isSafeInteger(id) || id <= 0 || index < 0 || !queue.token) return null;
+    const transportState = state(transportReply.State);
+    if (!transportState) return null;
+    const nextId = queue.ids[index + 1];
+    const [currentReply, nextReply, idConfirmation, queueConfirmation, transportConfirmation] = await Promise.all([
       this.soap('playlist', 'Read', { Id: id }).catch(() => null),
       Number.isSafeInteger(nextId) ? this.soap('playlist', 'Read', { Id: nextId }).catch(() => null) : Promise.resolve(null),
-      this.soap('playlist', 'Id'),
+      this.soap('playlist', 'Id'), this.soap('playlist', 'IdArray'), this.soap('transport', 'TransportState'),
     ]);
-    // A changed current ID means these separately-read SOAP values are torn.
-    if (Number(confirmation.Id) !== id) return null;
-    const playbackState = state(transportReply.State);
-    if (!playbackState) return null;
+    const confirmedQueue = queueSnapshot(queueConfirmation);
+    // These services are individually read. Do not project a mixed track, transport,
+    // or queue snapshot when any of their consistency tokens changed mid-read.
+    if (Number(idConfirmation.Id) !== id || confirmedQueue.token !== queue.token || state(transportConfirmation.State) !== transportState) return null;
     let current = null;
-    try {
-      current = currentReply ? (parseDidlLite(String(currentReply.Metadata || '')).find((item) => item.kind === 'item') || null) : null;
-    } catch {
-      // A stopped renderer may legitimately clear its Playlist metadata. A
-      // playing/paused renderer with malformed metadata is not displayable.
-      if (playbackState !== 'stop') return null;
+    try { current = currentReply ? (parseDidlLite(String(currentReply.Metadata || '')).find((item) => item.kind === 'item') || null) : null; } catch {
+      if (transportState !== 'stop') return null;
     }
     let next = null;
     try { next = nextReply ? (parseDidlLite(String(nextReply.Metadata || '')).find((item) => item.kind === 'item') || null) : null; } catch {}
-    return openHomeDisplayPayload({ id, ids, transportState: transportReply.State, time: timeReply.Seconds, current, next, observedAt: this.now() });
+    return openHomeDisplayPayload({ id, ids: queue.ids, transportState, time: timeReply.Seconds, current, next, observedAt: this.now() });
   }
 
   async sample() {
@@ -181,34 +213,33 @@ export class OpenHomeDisplayObserver {
   }
 }
 
-function localIsCurrent(payload) {
-  return Boolean(payload && typeof payload === 'object' && payload._stale !== true);
-}
+function localIsCurrent(payload) { return Boolean(payload && typeof payload === 'object' && payload._stale !== true); }
+function playing(payload) { return String(payload?.state || payload?.status || '').toLowerCase() === 'play'; }
+function localProjection(payload) { return { ...payload, displayProvider: 'local', displayReadOnly: false }; }
 
-/**
- * Shared display-only projection. Existing local playback wins unless the
- * administrator explicitly opts into the configured OpenHome observer.
- */
+/** Shared display-only projection; neither source can mutate playback. */
 export function createDisplayPlaybackObserver({ readLocal, openHome = new OpenHomeDisplayObserver(), preferOpenHome = process.env.SONUVI_OPENHOME_DISPLAY_PREFER === 'external' } = {}) {
   if (typeof readLocal !== 'function') throw new Error('A local display reader is required');
   let cached = null;
   let inflight = null;
   async function read() {
-    const localPromise = Promise.resolve().then(readLocal).catch(() => null);
-    const externalPromise = openHome.sample();
-    const [local, external] = await Promise.all([localPromise, externalPromise]);
-    if (preferOpenHome && external) return external;
-    if (localIsCurrent(local)) return { ...local, displayProvider: 'local', displayReadOnly: false };
+    const [local, external] = await Promise.all([Promise.resolve().then(readLocal).catch(() => null), openHome.sample()]);
+    const localCurrent = localIsCurrent(local);
+    const localPlaying = localCurrent && playing(local);
+    const externalPlaying = playing(external);
+    // Automatically choose the only renderer that is actually playing. A preference
+    // only breaks a tie, so a stopped/empty external renderer cannot hide local audio.
+    if (externalPlaying && !localPlaying) return external;
+    if (localPlaying && !externalPlaying) return localProjection(local);
+    if (externalPlaying && localPlaying) return preferOpenHome ? external : localProjection(local);
+    if (localCurrent) return localProjection(local);
     if (external) return external;
     return { state: 'stop', status: 'stop', title: '', artist: '', album: '', source: 'display-fallback', displayProvider: 'fallback', displayReadOnly: true, suppressArt: true };
   }
   return {
     async sample() {
       if (cached && Date.now() - cached.at < SAMPLE_TTL_MS) return cached.value;
-      if (!inflight) inflight = read().then((value) => {
-        cached = { at: Date.now(), value };
-        return value;
-      }).finally(() => { inflight = null; });
+      if (!inflight) inflight = read().then((value) => { cached = { at: Date.now(), value }; return value; }).finally(() => { inflight = null; });
       return inflight;
     },
     enabled: () => openHome.enabled(),

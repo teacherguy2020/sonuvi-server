@@ -1282,6 +1282,7 @@ function clearStars() {
 }
 
 let lastRatingKey = '';
+let nextUpRequestGeneration = 0;
 
 
 
@@ -1290,7 +1291,7 @@ let lastRatingKey = '';
 // const PENDING_RATING_HOLD_MS = 3500;
 
 async function setCurrentRating(n) {
-  if (!RATINGS_ENABLED) return;
+  if (lastNowPlayingData?.displayReadOnly === true || !RATINGS_ENABLED) return;
   if (!ratingsAllowedNow() || ratingDisabled) return;
 
   const r = Math.max(0, Math.min(5, Number(n) || 0));
@@ -1393,7 +1394,7 @@ let currentPlaylistModal = null;
 let currentPlaylistKey = '';
 
 function currentTrackCanBeAddedToPlaylist() {
-  return !!String(currentFile || '').trim() && !currentIsPodcast && !currentIsAirplay && (!currentIsStream || currentAlexaMode);
+  return lastNowPlayingData?.displayReadOnly !== true && !!String(currentFile || '').trim() && !currentIsPodcast && !currentIsAirplay && (!currentIsStream || currentAlexaMode);
 }
 
 function ensureCurrentPlaylistAction() {
@@ -1718,7 +1719,7 @@ function fetchNowPlaying() {
         ENABLE_NEXT_UP &&
         !wantsFooterRow &&
         !currentAlexaMode &&
-        (pauseMode || isAirplay || (isStream && !isYouTubeStream))
+        (pauseMode || isAirplay || (isStream && !isYouTubeStream && !(data?.displayProvider === 'openhome' && data?.displayReadOnly === true)))
       ) {
         clearNextUpUI();
       }
@@ -1891,6 +1892,13 @@ function fetchNowPlaying() {
         console.warn('[radio updateUI] failed:', e);
       }
 
+      if (data?.displayProvider === 'openhome' && data?.displayReadOnly === true) {
+        if (ENABLE_NEXT_UP && !pauseMode) updateNextUp({ isAirplay, isStream, data });
+        currentTrackKey = radioKey;
+        justResumedFromPause = false;
+        return;
+      }
+
       if (ENABLE_NEXT_UP && !pauseMode && !isAirplay && (currentAlexaMode || isYouTubeStream)) {
         const now = Date.now();
         const due = (now - (lastNextUpFetchTs || 0)) >= NEXT_UP_REFRESH_MS;
@@ -2021,6 +2029,29 @@ function updateNextUp({ isAirplay, isStream, data }) {
   // allow text even if image element is missing
   if (!wrap || !textEl) return;
 
+  // The OpenHome observer already supplied its next item. Never ask the local
+  // queue (or its artwork resolver), and invalidate a prior local response.
+  if (data?.displayProvider === 'openhome' && data?.displayReadOnly === true) {
+    nextUpRequestGeneration += 1;
+    const title = String(data.nextTitle || '').trim();
+    const artist = String(data.nextArtist || '').trim();
+    if (title) {
+      setNextUpLine(`Next up: ${title}${artist ? ` • ${artist}` : ''}`);
+      wrap.style.display = 'flex';
+      wrap.style.visibility = 'visible';
+      wrap.style.opacity = '1';
+    } else {
+      setNextUpLine('');
+    }
+    if (imgEl) {
+      imgEl.style.display = 'none';
+      imgEl.removeAttribute('src');
+      imgEl.dataset.lastUrl = '';
+    }
+    lastNextUpKey = `openhome|${title}|${artist}`;
+    return;
+  }
+
   // In Alexa mode, NEVER use /next-up.
   // Source of truth: MPD queue head via diagnostics queue.
   if (data && data.alexaMode) {
@@ -2091,9 +2122,11 @@ function updateNextUp({ isAirplay, isStream, data }) {
   }
 
   dlog('NextUp fetch ->', NEXT_UP_URL);
+  const requestGeneration = ++nextUpRequestGeneration;
   fetch(NEXT_UP_URL, { cache: 'no-store' })
     .then(r => (r.ok ? r.json() : null))
     .then(x => {
+      if (requestGeneration !== nextUpRequestGeneration) return;
       if (lastNowPlayingData?.isMacMusic && x?.source !== 'mac-music') return;
       dlog('NextUp response <-', x);
 
@@ -2842,7 +2875,7 @@ async function onToggleFavorite(ev) {
   ev.stopPropagation();
 
   const btn = document.getElementById('fav-heart');
-  if (!btn || btn.disabled || btn.classList.contains('busy')) return;
+  if (lastNowPlayingData?.displayReadOnly === true || !btn || btn.disabled || btn.classList.contains('busy')) return;
 
   const file = btn.dataset.file || '';
   if (!file) return;
@@ -3890,7 +3923,7 @@ function attachClickEventToAlbumArt() {
   const cmdUrl = (cmd) => `${COMMAND_BASE}/command/?cmd=${encodeURIComponent(cmd)}`;
 
   async function sendCmd(cmd) {
-    if (lastNowPlayingData?.isMacMusic) return;
+    if (lastNowPlayingData?.isMacMusic || lastNowPlayingData?.displayReadOnly === true) return;
     try {
       // no-cors is fine for "fire and forget" commands
       await fetch(cmdUrl(cmd), { method: "GET", mode: "no-cors", cache: "no-store" });
@@ -3905,7 +3938,7 @@ function attachClickEventToAlbumArt() {
   }
 
   async function sendSeekRel(seconds = 0) {
-    if (lastNowPlayingData?.isMacMusic) return;
+    if (lastNowPlayingData?.isMacMusic || lastNowPlayingData?.displayReadOnly === true) return;
     const n = Number(seconds || 0);
     if (!Number.isFinite(n) || !n) return;
     try {

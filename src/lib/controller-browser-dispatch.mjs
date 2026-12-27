@@ -3,7 +3,7 @@ import { readBearerToken, verifyMobileToken } from './mobile-auth.mjs';
 
 const MAX_AGE_MS = 30_000;
 const reads = new Map(Object.entries({
-  '/display/hyperpixel.png': [],
+  '/display/hyperpixel.png': [], '/display/playback': [],
   '/status/services': [], '/now-playing': ['_','t'], '/next-up': ['_','t'], '/peppy/last-profile': [], '/peppy/vumeter': [], '/peppy/spectrum': [],
   '/config/runtime': [], '/config/controller-profile': [], '/config/browse/stats': [],
   '/config/browse/artists': ['q','limit','offset'], '/config/browse/albums': ['q','artist','limit'],

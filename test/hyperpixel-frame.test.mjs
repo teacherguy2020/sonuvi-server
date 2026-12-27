@@ -26,8 +26,9 @@ test('protected HTTP frame, rendered art and metadata, PNG, conditional updates 
   await writeFile(keyFile,key,{mode:0o600});
   const art=await sharp(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="20" height="20" fill="red"/><rect x="20" width="20" height="20" fill="blue"/></svg>')).png().toBuffer();
   let track={state:'play',title:'Title < &',artist:'Artist',album:'Album title',file:'one'};
+  let artRequests=0;
   const upstream=createServer((req,res)=>{
-    if(req.url==='/art/current.jpg')return res.end(art);
+    if(req.url==='/art/current.jpg'){artRequests+=1;return res.end(art);}
     res.end(JSON.stringify(req.url==='/now-playing'?track:{config:{}}));
   }).listen(0,'127.0.0.1');
   await once(upstream,'listening'); t.after(()=>upstream.close());
@@ -67,6 +68,11 @@ test('protected HTTP frame, rendered art and metadata, PNG, conditional updates 
   track={state:'play',title:'Second',artist:'Artist',file:'two'};
   await new Promise(r=>setTimeout(r,1550));
   const second=await get(FRAME_ROUTE,{headers}); assert.notEqual(second.headers.get('etag'),tag); await second.arrayBuffer();
+  const artBeforeExternal=artRequests;
+  track={state:'play',title:'Observed',artist:'Remote',file:'openhome:7',displayProvider:'openhome',displayReadOnly:true,suppressArt:true};
+  await new Promise(r=>setTimeout(r,1550));
+  assert.equal((await get(FRAME_ROUTE,{headers})).status,200,'HyperPixel projects the external observation');
+  assert.equal(artRequests,artBeforeExternal,'HyperPixel never resolves local artwork for an external observation');
   track={_stale:true};
   await new Promise(r=>setTimeout(r,1550));
   assert.equal((await get(FRAME_ROUTE,{headers})).status,503);

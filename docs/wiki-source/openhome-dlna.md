@@ -106,25 +106,32 @@ See [audio policy](audio-quality-transcoding.md) and [capability matrix](platfor
 
 Server displays can optionally observe one configured OpenHome renderer/proxy without
 becoming its controller. Set `SONUVI_OPENHOME_DISPLAY_ENDPOINT` to the **literal,
-private-LAN HTTP base URL** of the trusted OpenHome endpoint (for example,
-`http://192.168.x.x:port/`). The endpoint is intentionally not discovered solely
-by multicast, which keeps Docker/host-network deployments deterministic. Hostnames,
-credentials, HTTPS redirects, public addresses, query strings, and arbitrary browser
-input are rejected.
+private-LAN HTTP device-description URL** (for example,
+`http://192.168.x.x:58050/dev/renderer/description.xml`). The endpoint is
+intentionally not discovered solely by multicast, which keeps Docker/host-network
+deployments deterministic. Hostnames, credentials, public addresses, query strings,
+redirects, and arbitrary browser input are rejected.
 
-The observer only invokes bounded, timed SOAP reads: Playlist `Id`, `IdArray`, and
-`Read`, plus Transport `TransportState` and Time `Time`. It verifies the Playlist
-ID again after metadata reads, drops torn/malformed/empty samples, shares one short
-sample across display consumers, and never calls a mutating renderer action. Remote
-artwork is not fetched or proxied; established Server artwork/fallback behavior is
-left intact. Disconnect or malformed data never becomes a current external item.
+The observer fetches that bounded description without redirects and selects Playlist,
+Transport, and Time services only when all three advertise the exact configured
+OpenHome service types on that same origin. It then invokes only bounded, timed SOAP
+reads: Playlist `Id`, `IdArray`, and `Read`, plus Transport `TransportState` and Time
+`Time`. `IdArray` is decoded as network-order UInt32 values. The observer confirms
+current Playlist ID, queue token, and transport state after metadata reads, dropping
+torn/malformed/empty samples; it shares one short sample across display consumers and
+never calls a mutating renderer action. Remote artwork is not fetched or proxied;
+established Server artwork/fallback behavior is left intact. Disconnect or malformed
+data never becomes a current external item.
 
-`index.html` and HyperPixel use the shared `/display/playback` projection. Existing
-local Server playback wins by default whenever it is fresh. To deliberately prefer a
-fresh configured observer when both are playing, set
-`SONUVI_OPENHOME_DISPLAY_PREFER=external`. With no configured endpoint or an
-unavailable observer, the display remains on fresh local state (or its normal idle
-fallback). The external projection is read-only: the display disables transport,
-favorite, rating, and playlist mutations. This is an observation provider interface;
-it does not expose relay commands, alter `/now-playing`, queue ownership, listening
-history, or scrobbling, and it makes no Apple TV claim.
+`index.html` and HyperPixel use the shared `/display/playback` projection, which is
+also allowed through the canonical controller web proxy. When exactly one renderer is
+playing, that renderer is selected automatically. Existing local Server playback wins
+when both are playing unless `SONUVI_OPENHOME_DISPLAY_PREFER=external` is set; a
+stopped or empty external renderer cannot hide active local playback. With no
+configured endpoint or an unavailable observer, the display remains on fresh local
+state (or its normal idle fallback). The external projection is read-only: the display
+disables transport, favorite, rating, and playlist mutations. Its observed next title
+and artist are shown directly; the browser never fetches local next-up or artwork in
+that mode. This is an observation provider interface; it does not expose relay
+commands, alter `/now-playing`, queue ownership, listening history, or scrobbling,
+and it makes no Apple TV claim.
