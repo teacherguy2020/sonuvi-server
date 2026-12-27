@@ -8,11 +8,12 @@ import { chromium } from 'playwright';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 
-test('OpenHome browser projection uses observed next-up and never requests local next-up or artwork', async () => {
+test('dedicated browser projection labels Denon and Apple TV without fetching local queue or artwork', async () => {
   const browser = await chromium.launch({ headless: true });
   try {
     const page = await browser.newPage();
     const requests = [];
+    let tv = false;
     const coverPath = '/display/openhome-cover.jpg';
     const coverUrl = coverPath + '?v=' + 'a'.repeat(64);
     const cover = await sharp({create:{width:24,height:24,channels:3,background:'red'}}).jpeg().toBuffer();
@@ -24,6 +25,10 @@ test('OpenHome browser projection uses observed next-up and never requests local
       if (url.pathname === '/__controller/config.js') return route.fulfill({ contentType: 'text/javascript', body: 'globalThis.SonuviControllerWeb=true;' });
       if (url.pathname === '/__controller/session') return json({ authenticated: true, role: 'controller', csrfToken: 'fixture' });
       if (url.pathname === '/now-playing') return json({ state: 'play', title: 'Local track', artist: 'moOde artist', file: 'local.flac' });
+      if (url.pathname === '/display/playback' && tv) return json({
+        state: 'play', title: 'TV song', artist: 'TV artist', file: 'apple-tv:1', isStream: true,
+        streamKind: 'apple-tv', displayProvider: 'apple-tv', displayReadOnly: true, suppressArt: true, nextTitle: 'TV next',
+      });
       if (url.pathname === '/display/playback') return json({ state: 'play', title: 'Current', artist: 'Artist', file: 'openhome:7', isStream: true, isUpnp: true, streamKind: 'upnp', displayProvider: 'openhome', displayReadOnly: true, displayArtUrl: coverUrl, nextTitle: 'Observed next', nextArtist: 'Next artist' });
       if (url.pathname === coverPath) return route.fulfill({contentType:'image/jpeg',body:cover});
       if (url.pathname === '/config/runtime') return json({ ok: true, config: { display: {}, features: { ratings: false, albumPersonnel: false } } });
@@ -43,6 +48,15 @@ test('OpenHome browser projection uses observed next-up and never requests local
     assert.equal(await page.locator('#display-source').isVisible(), true);
     assert.equal(requests.includes('/next-up'), false);
     assert.equal(requests.some((pathname) => pathname.startsWith('/art/')), false, JSON.stringify(requests.filter((p) => p.startsWith('/art/'))));
+    tv = true;
+    requests.length = 0;
+    await page.waitForFunction(() => document.getElementById('track-title')?.textContent.includes('TV song'));
+    await page.waitForFunction(() => document.getElementById('next-up-text')?.textContent.includes('TV next'));
+    assert.equal(await page.locator('#display-source').textContent(), 'Apple TV');
+    assert.equal(await page.locator('#btn-play').isDisabled(), true);
+    assert.equal(await page.locator('#fav-heart').isDisabled(), true);
+    assert.ok(!requests.includes('/next-up'));
+    assert.ok(!requests.some(path => path.startsWith('/art/')));
     for (const surface of ['player-render.html', 'controller-now-playing.html', 'controller-now-playing-tablet.html', 'controller-now-playing-grid.html']) {
       requests.length = 0;
       await page.goto('http://display.test/' + surface + '?kiosk=1&alexa=0');

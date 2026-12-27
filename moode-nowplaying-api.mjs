@@ -215,6 +215,7 @@ import express from 'express';
 import cors from 'cors';
 import sharp from 'sharp';
 import { registerHyperPixelRoutes } from './src/routes/hyperpixel.routes.mjs';
+import { APPLE_TV_DISPLAY_PATH, createAppleTvDisplayObserver, registerAppleTvDisplayPublisher } from './src/lib/apple-tv-display-observer.mjs';
 import { createDisplayPlaybackObserver, OpenHomeDisplayObserver } from './src/lib/display-playback-observer.mjs';
 let mainRuntimeCapabilities = null;
 const nativeExecFileP = promisify(execFile);
@@ -709,7 +710,10 @@ const app = express();
 const RELEASE_IDENTITY = resolveRuntimeReleaseIdentity();
 const PUBLIC_WEB_ROOT = resolveRuntimePublicWebRoot();
 app.use(cors());
-app.use(express.json({ limit: '50mb' }));
+const appleTvDisplayJson = express.json({ limit: '8kb' });
+const defaultJson = express.json({ limit: '50mb' });
+app.use((req, res, next) => (req.path.toLowerCase().replace(/\/$/, '') === APPLE_TV_DISPLAY_PATH
+  ? appleTvDisplayJson : defaultJson)(req, res, next));
 app.use(handleMobileJsonError);
 app.use(rehearsalReadOnlyMiddleware({ capabilities: RUNTIME_CAPABILITIES }));
 // Immutable releases set SONUVI_PUBLIC_WEB_ROOT to the generated H2 public
@@ -6931,7 +6935,10 @@ async function enrichNowPlayingAbout({ artist = '', title = '', album = '', trac
   }
 }
 
+const appleTvDisplayObserver = createAppleTvDisplayObserver({ sessionRegistry: deviceSessions });
+registerAppleTvDisplayPublisher(app, { observer: appleTvDisplayObserver, enabled: MOBILE_API_ENABLED, secret: MOBILE_API_SECRET, sessionRegistry: deviceSessions });
 const displayPlaybackObserver = createDisplayPlaybackObserver({
+  readAppleTv: () => appleTvDisplayObserver.sample(),
   openHome: new OpenHomeDisplayObserver({
     localArtworkOrigin: ENABLE_DLNA_MEDIA_SERVER && !RUNTIME_CAPABILITIES.rehearsal &&
       isPrivateLanAddress(DLNA_LAN_ADDRESS) && Number.isInteger(DLNA_PORT) && DLNA_PORT > 0 && DLNA_PORT <= 65535

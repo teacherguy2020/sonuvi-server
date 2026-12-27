@@ -730,11 +730,22 @@ function setTransportToggleState(data = {}) {
   if (rep) rep.classList.toggle('on', isToggleOn(data?.repeat));
 }
 
+function observedDisplaySource(data) {
+  if (data?.displayReadOnly !== true) return '';
+  if (data.displayProvider === 'openhome') return 'Denon';
+  if (data.displayProvider === 'apple-tv') return 'Apple TV';
+  return '';
+}
+
 function syncDisplayReadOnly(data = {}) {
   const readOnly = data?.displayReadOnly === true;
   document.body?.classList.toggle('display-observation-read-only', readOnly);
   const source = document.getElementById('display-source');
-  if (source) source.hidden = !(readOnly && data.displayProvider === 'openhome');
+  if (source) {
+    const label = observedDisplaySource(data);
+    source.hidden = !label;
+    source.textContent = label;
+  }
   for (const el of document.querySelectorAll('#phone-controls button, #fav-heart, #npPlaylistBtn')) {
     el.disabled = readOnly;
     if (readOnly) el.setAttribute('aria-disabled', 'true'); else el.removeAttribute('aria-disabled');
@@ -1082,7 +1093,7 @@ async function bootThenStart() {
   }
 
   // The observer's cover is already a display URL, not local current artwork.
-  if (data.displayProvider === 'openhome' && data.displayReadOnly === true) {
+  if (observedDisplaySource(data)) {
     try { updateUI(data); } catch (e) { console.warn('updateUI failed during boot', e); }
     startNowPlayingPoll();
     return;
@@ -1731,7 +1742,7 @@ function fetchNowPlaying() {
         ENABLE_NEXT_UP &&
         !wantsFooterRow &&
         !currentAlexaMode &&
-        (pauseMode || isAirplay || (isStream && !isYouTubeStream && !(data?.displayProvider === 'openhome' && data?.displayReadOnly === true)))
+        (pauseMode || isAirplay || (isStream && !isYouTubeStream && !(observedDisplaySource(data))))
       ) {
         clearNextUpUI();
       }
@@ -1904,7 +1915,7 @@ function fetchNowPlaying() {
         console.warn('[radio updateUI] failed:', e);
       }
 
-      if (data?.displayProvider === 'openhome' && data?.displayReadOnly === true) {
+      if (observedDisplaySource(data)) {
         if (ENABLE_NEXT_UP && !pauseMode) updateNextUp({ isAirplay, isStream, data });
         currentTrackKey = radioKey;
         justResumedFromPause = false;
@@ -2041,9 +2052,9 @@ function updateNextUp({ isAirplay, isStream, data }) {
   // allow text even if image element is missing
   if (!wrap || !textEl) return;
 
-  // The OpenHome observer already supplied its next item. Never ask the local
+  // The renderer observer already supplied its next item, if available. Never ask the local
   // queue (or its artwork resolver), and invalidate a prior local response.
-  if (data?.displayProvider === 'openhome' && data?.displayReadOnly === true) {
+  if (observedDisplaySource(data)) {
     nextUpRequestGeneration += 1;
     const title = String(data.nextTitle || '').trim();
     const artist = String(data.nextArtist || '').trim();
@@ -2060,7 +2071,7 @@ function updateNextUp({ isAirplay, isStream, data }) {
       imgEl.removeAttribute('src');
       imgEl.dataset.lastUrl = '';
     }
-    lastNextUpKey = `openhome|${title}|${artist}`;
+    lastNextUpKey = `${data.displayProvider}|${title}|${artist}`;
     return;
   }
 
@@ -3465,8 +3476,8 @@ if (titleEl) {
     ? String(qThumb || data.displayArtUrl || data.albumArtUrl || '').trim()
     : String(data.displayArtUrl || data.albumArtUrl || '').trim();
 
-  const observed = data.displayProvider === 'openhome' && data.displayReadOnly === true;
-  const observedCover = observed && /^\/display\/openhome-cover\.jpg\?v=[a-f0-9]{64}$/.test(primary)
+  const observed = observedDisplaySource(data);
+  const observedCover = data.displayProvider === 'openhome' && observed && /^\/display\/openhome-cover\.jpg\?v=[a-f0-9]{64}$/.test(primary)
     ? API_BASE + primary : '';
   // Prefer real cover art first; only fall back to alt art (station logo, etc.)
   const rawArtUrl = observed ? observedCover : globalThis.NPArt?.source(data, { head: data.__queueHead }) || (primary || alt);

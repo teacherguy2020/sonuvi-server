@@ -73,6 +73,15 @@ test('protected HTTP frame, rendered art and metadata, PNG, conditional updates 
   await new Promise(r=>setTimeout(r,1550));
   assert.equal((await get(FRAME_ROUTE,{headers})).status,200,'HyperPixel projects the external observation');
   assert.equal(artRequests,artBeforeExternal,'HyperPixel never resolves local artwork for an external observation');
+  const denonFrame=await get(FRAME_ROUTE,{headers});
+  const denonTag=denonFrame.headers.get('etag');
+  await denonFrame.arrayBuffer();
+  track={state:'play',title:'Apple TV track',artist:'TV artist',file:'apple-tv:1',displayProvider:'apple-tv',displayReadOnly:true,suppressArt:true};
+  await new Promise(r=>setTimeout(r,1550));
+  const tvFrame=await get(FRAME_ROUTE,{headers:{...headers,'if-none-match':denonTag}});
+  assert.equal(tvFrame.status,200,'Apple TV track replaces the Denon frame');
+  assert.equal((await tvFrame.arrayBuffer()).byteLength,720*720*2);
+  assert.equal(artRequests,artBeforeExternal,'Apple TV never falls through to moOde cover');
   track={_stale:true};
   await new Promise(r=>setTimeout(r,1550));
   assert.equal((await get(FRAME_ROUTE,{headers})).status,503);

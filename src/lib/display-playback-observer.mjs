@@ -275,6 +275,7 @@ function localProjection(payload) { return { ...payload, displayProvider: 'local
 /** Shared display-only projection; neither source can mutate playback. */
 export function createDisplayPlaybackObserver({
   readLocal,
+  readAppleTv = () => null,
   openHome = new OpenHomeDisplayObserver(),
   preferOpenHome = process.env.SONUVI_OPENHOME_DISPLAY_PREFER === 'external',
   now = () => performance.now(),
@@ -309,12 +310,18 @@ export function createDisplayPlaybackObserver({
   }
   return {
     async sample() {
+      // Recheck the TV on every read: a new publish, pause, expiry or pairing
+      // revocation must not be masked by the local/Denon poll cache.
+      const tv = readAppleTv();
+      if (playing(tv)) return tv;
       if (cached && now() < cached.until) return cached.value;
       if (!inflight) inflight = read().then((result) => {
         cached = result;
         return result.value;
       }).finally(() => { inflight = null; });
-      return inflight;
+      const value = await inflight;
+      const latestTv = readAppleTv();
+      return playing(latestTv) ? latestTv : value;
     },
     enabled: () => openHome.enabled(),
   };
