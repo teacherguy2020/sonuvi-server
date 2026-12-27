@@ -34,15 +34,17 @@ export function validDisplayBearer(header,key) {
 }
 // Match the stroke to the crop: a single rounded edge, not a padded inner square.
 const coverMask=Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="576" height="576"><rect width="576" height="576" rx="24" fill="white"/></svg>');
-export function registerHyperPixelRoutes(app,{port,keyFile,authorizeControllerDispatch}) {
+export function registerHyperPixelRoutes(app,{port,keyFile,authorizeControllerDispatch,getPlayback = null}) {
   const local= 'http://127.0.0.1:'+port;
   const get = route => fetch(local+route,{redirect:'error',signal:AbortSignal.timeout(2600)});
   let cached, inflight, nextPoll=0;
   async function update() {
-    const resp=await get('/now-playing');
-    if (!resp.ok) throw Error('Now playing unavailable');
-    const data=await resp.json();
-    if (data._stale) throw Error('Stale now playing');
+    const data=getPlayback ? await getPlayback() : await (async()=>{
+      const resp=await get('/now-playing');
+      if (!resp.ok) throw Error('Now playing unavailable');
+      return resp.json();
+    })();
+    if (!data || data._stale) throw Error('Stale now playing');
     let branding;
     try { const r=await get('/config/runtime'); if(r.ok) branding=(await r.json()).config?.display; } catch {}
     const scene=displayState(data,branding);
@@ -50,7 +52,7 @@ export function registerHyperPixelRoutes(app,{port,keyFile,authorizeControllerDi
     const now=Date.now();
     if (key===cached?.key && (cached.hasArt || scene.idle || now<cached.retryArtAt)) return cached;
     let art;
-    if (!scene.idle) {
+    if (!scene.idle && data.suppressArt !== true) {
       try {
         // Reuse the canonical current-art resolver; caller input is never
         // forwarded and the destination cannot leave this API.

@@ -101,3 +101,30 @@ Server regression evidence: [`dlna-media-server.test.mjs`](../../test/dlna-media
 [`dlna-runtime.test.mjs`](../../test/dlna-runtime.test.mjs),
 [`upnp-renderer-transport.test.mjs`](../../test/upnp-renderer-transport.test.mjs).
 See [audio policy](audio-quality-transcoding.md) and [capability matrix](platform-capabilities.md).
+
+## Read-only OpenHome display observation
+
+Server displays can optionally observe one configured OpenHome renderer/proxy without
+becoming its controller. Set `SONUVI_OPENHOME_DISPLAY_ENDPOINT` to the **literal,
+private-LAN HTTP base URL** of the trusted OpenHome endpoint (for example,
+`http://192.168.x.x:port/`). The endpoint is intentionally not discovered solely
+by multicast, which keeps Docker/host-network deployments deterministic. Hostnames,
+credentials, HTTPS redirects, public addresses, query strings, and arbitrary browser
+input are rejected.
+
+The observer only invokes bounded, timed SOAP reads: Playlist `Id`, `IdArray`, and
+`Read`, plus Transport `TransportState` and Time `Time`. It verifies the Playlist
+ID again after metadata reads, drops torn/malformed/empty samples, shares one short
+sample across display consumers, and never calls a mutating renderer action. Remote
+artwork is not fetched or proxied; established Server artwork/fallback behavior is
+left intact. Disconnect or malformed data never becomes a current external item.
+
+`index.html` and HyperPixel use the shared `/display/playback` projection. Existing
+local Server playback wins by default whenever it is fresh. To deliberately prefer a
+fresh configured observer when both are playing, set
+`SONUVI_OPENHOME_DISPLAY_PREFER=external`. With no configured endpoint or an
+unavailable observer, the display remains on fresh local state (or its normal idle
+fallback). The external projection is read-only: the display disables transport,
+favorite, rating, and playlist mutations. This is an observation provider interface;
+it does not expose relay commands, alter `/now-playing`, queue ownership, listening
+history, or scrobbling, and it makes no Apple TV claim.

@@ -304,7 +304,9 @@ const API_BASE = globalThis.NPArt.apiBase();
 const STATIC_BASE = location.origin;
 
 // API endpoints
-const NOW_PLAYING_URL = `${API_BASE}/now-playing`;
+// Display-only projection: local playback remains the default; optional external
+// providers are read-only and never change the legacy /now-playing contract.
+const NOW_PLAYING_URL = `${API_BASE}/display/playback`;
 const ALEXA_WAS_PLAYING_URL = `${API_BASE}/alexa/now-playing`;
 const NEXT_UP_URL     = `${API_BASE}/next-up`;
 const ALEXA_NEXT_UP_URL = `${API_BASE}/alexa/next-up`;
@@ -723,6 +725,16 @@ function setTransportToggleState(data = {}) {
   const rep = document.getElementById('btn-repeat');
   if (shuf) shuf.classList.toggle('on', isToggleOn(data?.random));
   if (rep) rep.classList.toggle('on', isToggleOn(data?.repeat));
+}
+
+function syncDisplayReadOnly(data = {}) {
+  const readOnly = data?.displayReadOnly === true;
+  document.body?.classList.toggle('display-observation-read-only', readOnly);
+  for (const el of document.querySelectorAll('#phone-controls button, #fav-heart, #npPlaylistBtn')) {
+    el.disabled = readOnly;
+    if (readOnly) el.setAttribute('aria-disabled', 'true'); else el.removeAttribute('aria-disabled');
+  }
+  return readOnly;
 }
 
 function isPlayingState(data) {
@@ -1208,7 +1220,7 @@ function renderStars(rating) {
   }
 
   // Keep row height stable while ratings metadata is still resolving.
-  const readOnly = lastNowPlayingData?.isMacMusic === true;
+  const readOnly = lastNowPlayingData?.isMacMusic === true || lastNowPlayingData?.displayReadOnly === true;
   if (readOnly && typeof lastNowPlayingData.rating !== 'number') {
     el.replaceChildren();
     el.style.display = 'none';
@@ -1557,6 +1569,7 @@ function fetchNowPlaying() {
     
 
       // Keep a copy for controls / modal
+      syncDisplayReadOnly(data);
       lastNowPlayingData = data;
       window.lastNowPlayingData = data;
       // debug overlay disabled
@@ -2816,7 +2829,7 @@ function setFavoriteUI(isFav, file) {
 
   favBtn.classList.toggle('on', !!isFav);
   favBtn.dataset.isFavorite = isFav ? '1' : '0';
-  const readOnly = lastNowPlayingData?.isMacMusic === true;
+  const readOnly = lastNowPlayingData?.isMacMusic === true || lastNowPlayingData?.displayReadOnly === true;
   favBtn.dataset.file = readOnly ? '' : file || '';
   favBtn.disabled = readOnly;
   favBtn.title = readOnly ? 'Music favorite (read only)' : 'Toggle favorite';
@@ -2829,7 +2842,7 @@ async function onToggleFavorite(ev) {
   ev.stopPropagation();
 
   const btn = document.getElementById('fav-heart');
-  if (!btn || btn.classList.contains('busy')) return;
+  if (!btn || btn.disabled || btn.classList.contains('busy')) return;
 
   const file = btn.dataset.file || '';
   if (!file) return;
@@ -3957,6 +3970,7 @@ function attachClickEventToAlbumArt() {
     el.addEventListener("pointerdown", (e) => {
       e.preventDefault();
       e.stopPropagation();
+      if (window.lastNowPlayingData?.displayReadOnly === true) return;
       wakeControls();
       fn();
     }, { passive: false });

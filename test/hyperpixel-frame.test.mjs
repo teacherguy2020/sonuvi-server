@@ -32,7 +32,7 @@ test('protected HTTP frame, rendered art and metadata, PNG, conditional updates 
   }).listen(0,'127.0.0.1');
   await once(upstream,'listening'); t.after(()=>upstream.close());
   const app=express();
-  registerHyperPixelRoutes(app,{port:upstream.address().port,keyFile,authorizeControllerDispatch:r=>r.headers['x-fixture']==='yes'});
+  registerHyperPixelRoutes(app,{port:upstream.address().port,keyFile,authorizeControllerDispatch:r=>r.headers['x-fixture']==='yes',getPlayback:()=>track});
   const server=app.listen(0,'127.0.0.1'); await once(server,'listening'); t.after(()=>server.close());
   const origin='http://127.0.0.1:'+server.address().port;
   const get=(path=FRAME_ROUTE,options)=>fetch(origin+path,options);

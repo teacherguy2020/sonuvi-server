@@ -215,6 +215,7 @@ import express from 'express';
 import cors from 'cors';
 import sharp from 'sharp';
 import { registerHyperPixelRoutes } from './src/routes/hyperpixel.routes.mjs';
+import { createDisplayPlaybackObserver } from './src/lib/display-playback-observer.mjs';
 let mainRuntimeCapabilities = null;
 const nativeExecFileP = promisify(execFile);
 
@@ -6930,8 +6931,22 @@ async function enrichNowPlayingAbout({ artist = '', title = '', album = '', trac
   }
 }
 
+const displayPlaybackObserver = createDisplayPlaybackObserver({
+  readLocal: async () => {
+    const response = await fetch(`http://127.0.0.1:${PORT}/now-playing`, { redirect: 'error', signal: AbortSignal.timeout(2600) });
+    if (!response.ok) return null;
+    return response.json();
+  },
+});
+// This is display-only state. It deliberately does not replace /now-playing,
+// queue ownership, artwork resolution, or any controller/mobile contract.
+app.get('/display/playback', async (_req, res) => {
+  const payload = await displayPlaybackObserver.sample();
+  res.set('Cache-Control', 'private, no-store').json(payload);
+});
 registerHyperPixelRoutes(app, { port:PORT, authorizeControllerDispatch,
-  keyFile:path.join(path.dirname(RUNTIME_CONFIG_PATH), 'hyperpixel-display.key') });
+  keyFile:path.join(path.dirname(RUNTIME_CONFIG_PATH), 'hyperpixel-display.key'),
+  getPlayback: () => displayPlaybackObserver.sample() });
 
 app.get('/now-playing', async (req, res) => {
   const macMusic = currentMacMusic();
