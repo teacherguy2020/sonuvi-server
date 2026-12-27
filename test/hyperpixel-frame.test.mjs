@@ -45,11 +45,13 @@ test('protected HTTP frame, rendered art and metadata, PNG, conditional updates 
   assert.equal(pixelAt(76,300),0xf800,'cover meets the left frame without an inner gutter');
   assert.equal(pixelAt(643,300),0x001f,'wide cover also meets the right frame');
   assert.notEqual(pixelAt(75,18),0xf800,'cover is clipped to the rounded corner');
-  assert.equal(pixelAt(75,18),pixelAt(70,18),'clipped corner shows only the background');
+  assert.ok(((pixelAt(75,18)>>11)&31)<26,'clipped corner shows the shaded backdrop, not the red cover');
   const red=value=>(value>>11)&31, blue=value=>value&31;
-  const warm=pixelAt(0,0), cool=pixelAt(719,719);
-  assert.ok(red(warm)>blue(warm) && blue(cool)>red(cool),'gradient reflects both sides of the cover');
-  assert.ok((warm&0x07e0)<0x03e0 && (cool&0x07e0)<0x03e0,'background stays dark for the metadata');
+  const warm=pixelAt(5,8), cool=pixelAt(714,8), blended=pixelAt(360,8);
+  assert.ok(red(warm)>=20 && blue(cool)>=20,'art stays visible behind the cover');
+  assert.ok(red(blended)>=6 && blue(blended)>=6,'blur softens the sharp boundary in the art');
+  assert.ok(red(pixelAt(5,697))<red(warm)/2 && blue(pixelAt(714,697))<blue(cool)/2,
+    'metadata area retains stronger shading for legibility');
   assert.notEqual(first.subarray(600*720*2,690*720*2).indexOf(Buffer.from('bff7','hex')),-1,'text pixels rendered');
   for(let y=599;y<=612;y++){
     for(let x=240;x<480;x++){
