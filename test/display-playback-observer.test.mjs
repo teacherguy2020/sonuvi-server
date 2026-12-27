@@ -8,7 +8,7 @@ import {
 } from '../src/lib/display-playback-observer.mjs';
 
 const DESCRIPTION_URL = 'http://192.168.1.50:58050/dev/renderer/description.xml';
-const didl = ({ title, artist, album, duration }) => `<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/"><item id="fixture"><dc:title>${title}</dc:title><upnp:artist>${artist}</upnp:artist><upnp:album>${album}</upnp:album><res duration="${duration}">http://192.168.1.50/audio</res></item></DIDL-Lite>`;
+const didl = ({ title, artist, album, duration }) => `<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/"><item id="fixture"><dc:title>${title}</dc:title><upnp:artist>${artist}</upnp:artist><upnp:album>${album}</upnp:album><res${duration ? ` duration="${duration}"` : ''}>http://192.168.1.50/audio</res></item></DIDL-Lite>`;
 const soap = (action, fields) => `<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><u:${action}Response xmlns:u="urn:fixture">${Object.entries(fields).map(([key, value]) => `<${key}><![CDATA[${value}]]></${key}>`).join('')}</u:${action}Response></s:Body></s:Envelope>`;
 const response = (body, status = 200) => {
   const bytes = Buffer.from(body);
@@ -21,7 +21,7 @@ const description = ({ foreign = false } = {}) => `<root><URLBase>http://${forei
 </serviceList></device></root>`;
 const idArray = (ids = [7, 9]) => Buffer.concat(ids.map((id) => { const value = Buffer.alloc(4); value.writeUInt32BE(id); return value; })).toString('base64');
 
-function fixtureFetch({ tornId = false, tornToken = false, tornTransport = false, foreign = false } = {}) {
+function fixtureFetch({ tornValue = false, tornToken = false, tornTransport = false, foreign = false, timeDuration = '388', didlDuration } = {}) {
   const calls = [];
   let idReads = 0;
   let arrayReads = 0;
@@ -30,15 +30,15 @@ function fixtureFetch({ tornId = false, tornToken = false, tornTransport = false
     const action = String(options.headers?.SOAPAction || '').match(/#([^"']+)/)?.[1];
     calls.push({ url: String(url), method: options.method, action, body: options.body });
     if (!action) return response(description({ foreign }));
-    if (action === 'Id') return response(soap('Id', { Id: ++idReads === 2 && tornId ? '8' : '7' }));
+    if (action === 'Id') return response(soap('Id', { Value: ++idReads === 2 && tornValue ? '8' : '7' }));
     if (action === 'IdArray') return response(soap('IdArray', { Token: ++arrayReads === 2 && tornToken ? 'next-token' : 'queue-token', Array: idArray() }));
     if (action === 'TransportState') return response(soap('TransportState', { State: ++transportReads === 2 && tornTransport ? 'Stopped' : 'Playing' }));
-    if (action === 'Time') return response(soap('Time', { Seconds: '41' }));
+    if (action === 'Time') return response(soap('Time', { TrackCount: '0', Duration: timeDuration, Seconds: '169' }));
     if (action === 'Read') {
       const id = String(options.body).match(/<Id>(\d+)<\/Id>/)?.[1];
-      return response(soap('Read', { Metadata: didl(id === '7'
-        ? { title: 'Current', artist: 'Artist', album: 'Album', duration: '00:03:20' }
-        : { title: 'Next', artist: 'Other', album: 'Later', duration: '00:04:00' }) }));
+      return response(soap('Read', { Uri: `http://192.168.1.50/audio/${id}`, Metadata: didl(id === '7'
+        ? { title: 'Current', artist: 'Artist', album: 'Album', duration: didlDuration }
+        : { title: 'Next', artist: 'Other', album: 'Later', duration: didlDuration }) }));
     }
     throw new Error(`unexpected action ${action}`);
   };
@@ -54,13 +54,13 @@ test('OpenHome display observer accepts only an explicit private HTTP descriptio
   assert.equal(configuredOpenHomeEndpoint('http://192.168.1.5:8080/dev/description.xml').toString(), 'http://192.168.1.5:8080/dev/description.xml');
 });
 
-test('observer reads actual OpenHome advertised service paths and network-order IdArray', async () => {
+test('observer reads Denon OpenHome wire fields, network-order IdArray, and Time duration', async () => {
   const fixture = fixtureFetch();
   const observer = new OpenHomeDisplayObserver({ endpoint: DESCRIPTION_URL, fetchImpl: fixture.fetchImpl, now: () => 1000 });
   const [one, two] = await Promise.all([observer.sample(), observer.sample()]);
   assert.equal(one, two, 'concurrent displays share the single in-flight sample');
   assert.deepEqual({ state: one.state, title: one.title, artist: one.artist, album: one.album, nextTitle: one.nextTitle, elapsed: one.elapsed, duration: one.duration, queueIds: one.queueIds }, {
-    state: 'play', title: 'Current', artist: 'Artist', album: 'Album', nextTitle: 'Next', elapsed: 41, duration: 200, queueIds: [7, 9],
+    state: 'play', title: 'Current', artist: 'Artist', album: 'Album', nextTitle: 'Next', elapsed: 169, duration: 388, queueIds: [7, 9],
   });
   assert.equal(one.displayReadOnly, true);
   assert.equal(one.suppressArt, true, 'remote artwork is never proxied by this observer');
@@ -74,12 +74,18 @@ test('observer reads actual OpenHome advertised service paths and network-order 
   assert.deepEqual(fixture.calls.filter((call) => call.method === 'POST').map((call) => call.action).sort(), ['Id', 'Id', 'IdArray', 'IdArray', 'Read', 'Read', 'Time', 'TransportState', 'TransportState'].sort());
 });
 
-test('observer rejects changed current ID, queue token, transport state, or foreign advertised controls', async () => {
-  for (const options of [{ tornId: true }, { tornToken: true }, { tornTransport: true }, { foreign: true }]) {
+test('observer rejects changed Value, queue token, transport state, or foreign advertised controls', async () => {
+  for (const options of [{ tornValue: true }, { tornToken: true }, { tornTransport: true }, { foreign: true }]) {
     const fixture = fixtureFetch(options);
     const observer = new OpenHomeDisplayObserver({ endpoint: DESCRIPTION_URL, fetchImpl: fixture.fetchImpl });
     assert.equal(await observer.sample(), null, JSON.stringify(options));
   }
+});
+
+test('observer falls back to DIDL duration when Time.Duration is invalid', async () => {
+  const fixture = fixtureFetch({ timeDuration: 'not-a-duration', didlDuration: '00:03:20' });
+  const observer = new OpenHomeDisplayObserver({ endpoint: DESCRIPTION_URL, fetchImpl: fixture.fetchImpl });
+  assert.equal((await observer.sample()).duration, 200);
 });
 
 test('selection switches to the sole playing renderer and never lets stopped external hide local playback', async () => {

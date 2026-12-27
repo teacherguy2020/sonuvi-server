@@ -62,9 +62,24 @@ function queueSnapshot(reply = {}) {
   return { token, ids: parseIds(reply.Array ?? reply.IdArray) };
 }
 
+function validNumber(value) {
+  const raw = String(value ?? '').trim();
+  if (!raw) return null;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) && parsed >= 0 && parsed <= 7 * 24 * 60 * 60 ? parsed : null;
+}
+
 function number(value) {
-  const parsed = Number(String(value ?? '').trim());
-  return Number.isFinite(parsed) && parsed >= 0 && parsed <= 7 * 24 * 60 * 60 ? parsed : 0;
+  return validNumber(value) ?? 0;
+}
+
+function playlistId(reply = {}) {
+  // OpenHome Playlist.Id names its UInt32 output Value. Keep Id for older
+  // renderers that used the non-standard field name.
+  const raw = String(reply.Value ?? reply.Id ?? '').trim();
+  if (!/^\d+$/.test(raw)) return null;
+  const id = Number(raw);
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
 }
 
 function state(value) {
@@ -106,12 +121,14 @@ export function openHomeDisplayPayload({ id, ids, transportState, time, current,
   // A playing renderer without authoritative current metadata is not displayed
   // as a current item; torn/empty reads fall back to the local display source.
   if (active && !cleanText(currentItem.title)) return null;
+  const timeValues = time && typeof time === 'object' ? time : { Seconds: time };
+  const duration = validNumber(timeValues.Duration) ?? validNumber(currentItem.durationSeconds) ?? 0;
   return {
     source: 'openhome-observer', displayProvider: 'openhome', displayReadOnly: true, suppressArt: true,
     state: playbackState, status: playbackState, title: cleanText(currentItem.title),
     artist: cleanText(currentItem.artist || currentItem.creator), album: cleanText(currentItem.album),
     file: `openhome:${id}`, isStream: true, isUpnp: true, streamKind: 'upnp',
-    elapsed: number(time), duration: number(currentItem.durationSeconds), currentId: id,
+    elapsed: number(timeValues.Seconds), duration, currentId: id,
     queueIds: Array.isArray(ids) ? ids.slice(0, 500) : [],
     nextTitle: cleanText(nextItem.title), nextArtist: cleanText(nextItem.artist || nextItem.creator),
     nextAlbum: cleanText(nextItem.album), observedAt,
@@ -174,12 +191,10 @@ export class OpenHomeDisplayObserver {
       this.soap('playlist', 'Id'), this.soap('playlist', 'IdArray'),
       this.soap('transport', 'TransportState'), this.soap('time', 'Time'),
     ]);
-    const rawId = String(idReply.Id || '').trim();
-    if (!/^\d+$/.test(rawId)) return null;
-    const id = Number(rawId);
+    const id = playlistId(idReply);
     const queue = queueSnapshot(idsReply);
     const index = queue.ids.indexOf(id);
-    if (!Number.isSafeInteger(id) || id <= 0 || index < 0 || !queue.token) return null;
+    if (id === null || index < 0 || !queue.token) return null;
     const transportState = state(transportReply.State);
     if (!transportState) return null;
     const nextId = queue.ids[index + 1];
@@ -191,14 +206,14 @@ export class OpenHomeDisplayObserver {
     const confirmedQueue = queueSnapshot(queueConfirmation);
     // These services are individually read. Do not project a mixed track, transport,
     // or queue snapshot when any of their consistency tokens changed mid-read.
-    if (Number(idConfirmation.Id) !== id || confirmedQueue.token !== queue.token || state(transportConfirmation.State) !== transportState) return null;
+    if (playlistId(idConfirmation) !== id || confirmedQueue.token !== queue.token || state(transportConfirmation.State) !== transportState) return null;
     let current = null;
     try { current = currentReply ? (parseDidlLite(String(currentReply.Metadata || '')).find((item) => item.kind === 'item') || null) : null; } catch {
       if (transportState !== 'stop') return null;
     }
     let next = null;
     try { next = nextReply ? (parseDidlLite(String(nextReply.Metadata || '')).find((item) => item.kind === 'item') || null) : null; } catch {}
-    return openHomeDisplayPayload({ id, ids: queue.ids, transportState, time: timeReply.Seconds, current, next, observedAt: this.now() });
+    return openHomeDisplayPayload({ id, ids: queue.ids, transportState, time: timeReply, current, next, observedAt: this.now() });
   }
 
   async sample() {
