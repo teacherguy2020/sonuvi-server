@@ -69,9 +69,9 @@ function number(value) {
 
 function state(value) {
   const normalized = String(value || '').trim().toUpperCase();
-  if (normalized === 'PLAYING') return 'play';
-  if (normalized === 'PAUSED' || normalized === 'PAUSED_PLAYBACK') return 'pause';
-  if (normalized === 'STOPPED') return 'stop';
+  if (normalized === 'PLAYING' || normalized === 'PLAY') return 'play';
+  if (normalized === 'PAUSED' || normalized === 'PAUSED_PLAYBACK' || normalized === 'PAUSE') return 'pause';
+  if (normalized === 'STOPPED' || normalized === 'STOP') return 'stop';
   return '';
 }
 

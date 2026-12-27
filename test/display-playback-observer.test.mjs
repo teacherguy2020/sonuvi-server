@@ -59,8 +59,8 @@ test('observer reads actual OpenHome advertised service paths and network-order 
   const observer = new OpenHomeDisplayObserver({ endpoint: DESCRIPTION_URL, fetchImpl: fixture.fetchImpl, now: () => 1000 });
   const [one, two] = await Promise.all([observer.sample(), observer.sample()]);
   assert.equal(one, two, 'concurrent displays share the single in-flight sample');
-  assert.deepEqual({ title: one.title, artist: one.artist, album: one.album, nextTitle: one.nextTitle, elapsed: one.elapsed, duration: one.duration, queueIds: one.queueIds }, {
-    title: 'Current', artist: 'Artist', album: 'Album', nextTitle: 'Next', elapsed: 41, duration: 200, queueIds: [7, 9],
+  assert.deepEqual({ state: one.state, title: one.title, artist: one.artist, album: one.album, nextTitle: one.nextTitle, elapsed: one.elapsed, duration: one.duration, queueIds: one.queueIds }, {
+    state: 'play', title: 'Current', artist: 'Artist', album: 'Album', nextTitle: 'Next', elapsed: 41, duration: 200, queueIds: [7, 9],
   });
   assert.equal(one.displayReadOnly, true);
   assert.equal(one.suppressArt, true, 'remote artwork is never proxied by this observer');
