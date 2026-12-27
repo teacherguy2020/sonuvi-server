@@ -56,6 +56,35 @@ playback. Use the existing paired-client trust and refresh flow. Turn off
 reporting for the session if the endpoint is unconfigured; never fall back to
 the historical command relay.
 
+## Standalone tvOS compatibility — required before release
+
+This feature is optional and **off by default**, including on upgrade. Enable
+only by explicit user opt-in for one existing paired Server destination.
+Evaluate that opt-in and the valid pairing **before** constructing a publisher
+or starting a task/timer. Without both, make zero feature-related network
+requests and perform no discovery, DNS lookup, setup/pairing prompt, background
+work, or default-host fallback. Never gate app launch or playback on Server
+availability. Existing Apple Music, local playback and direct-renderer
+behavior must work without Sonuvi Server exactly as before.
+
+Send nothing to a new origin after a server switch. Disabling the preference,
+unpairing, changing the paired destination, or signing out cancels queued
+reports and the timer immediately. Cancel in-flight work when supported; an
+already accepted sample is allowed to expire naturally. Do not probe to discover
+support. If the first legitimate publication returns 404/403, stop publishing
+for that pairing until explicit re-enable or a new opt-in. After ordinary
+paired-client token handling, a terminal 401 stops publication without a
+feature-driven sign-in prompt. On timeouts/offline/5xx, coalesce or drop reports,
+use bounded backoff, and leave the playback UI alone. Do not replay stale metadata.
+
+Codex acceptance evidence: use a transport spy and controllable clock to assert
+zero publisher requests and zero scheduled heartbeats at cold launch, upgrade,
+foreground, and through playback/track transitions for no Server, no pairing,
+and paired-but-off. Verify offline/unreachable and old Server behavior, runtime
+opt-out/unpair/server switch, then prove the opted-in current Server path. Run
+the actual standalone tvOS smoke check without a Server as well; server tests do
+not prove this client guarantee.
+
 ## Device acceptance (not implied by server tests)
 
 With the updated paired TV app and staged Server, verify on the same wired
