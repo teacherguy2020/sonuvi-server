@@ -26,7 +26,7 @@ test('an M1 album animates on a kiosk alias and keeps its video, cover and backg
       if (path.startsWith('/art/') || path === mediaPath) requests.push(url.href);
       if (path === '/__controller/config.js') return route.fulfill({contentType:'text/javascript', body:'globalThis.SonuviControllerWeb = true;'});
       if (path === '/__controller/session') return route.fulfill({json:{authenticated:true,role:'controller'}});
-      if (path === '/now-playing') return route.fulfill({json:playback});
+      if (path === '/display/playback' || path === '/now-playing') return route.fulfill({json:playback});
       if (path.startsWith('/art/')) return route.fulfill({contentType:'image/png',body:png});
       if (path === '/v1/mobile/animated-art') {
         const known = url.searchParams.get('album') === 'First Album';

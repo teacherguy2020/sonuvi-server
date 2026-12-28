@@ -86,6 +86,9 @@
   }
 
   function source(data = {}, options = {}) {
+    // Read-only external observers intentionally do not hand browser clients a
+    // remote artwork URL or repurpose a stale local cover.
+    if (data?.suppressArt === true) return '';
     const head = options.head || data?.__queueHead || null;
     const podcast = !!data?.isPodcast || /\/podcasts?\//i.test(String(data?.file || ''));
     if (radioNeedsStationLogo(data)) return stationLogo(data, options);
@@ -111,6 +114,7 @@
   }
 
   function foreground(data = {}, options = {}) {
+    if (data?.suppressArt === true) return '';
     const value = source(data, options);
     // The file-aware radio-logo endpoint is already the canonical, cached
     // image. Keep it direct for the foreground while the blur route receives
@@ -120,6 +124,7 @@
   }
 
   function background(data = {}, options = {}) {
+    if (data?.suppressArt === true) return '';
     const api = apiBase(options.base);
     const value = source(data, options);
     return value

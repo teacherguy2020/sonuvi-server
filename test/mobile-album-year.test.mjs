@@ -24,3 +24,31 @@ test('MPD browse ingestion requests date and carries it through native album and
  const catalog=buildMobileCatalog(index,{trackIdSecret:'fixture'});
  assert.equal(publicMobileAlbum(catalog.albums[0],catalog).year,'2001-02-03');
 });
+
+test('MPD disc numbers keep multi-disc albums in disc order without changing track IDs', async () => {
+  const rows = [
+    ['03.flac', 'Disc 2 Track 1', '1', '2/2'],
+    ['02.flac', 'Disc 1 Track 2', '2', '1/2'],
+    ['01.flac', 'Disc 1 Track 1', '1', '1/2'],
+  ];
+  const adapter = createBrowseIndexAdapter({
+    statePaths: { browseIndexPath: '/tmp/disc-test-unused.json' },
+    capabilities: { rehearsal: false },
+    readMpdRaw: async () => '',
+    runExecFile: async (_bin, args) => {
+      if (args.includes('stats')) return { stdout: '' };
+      assert.ok(args[args.indexOf('-f') + 1].includes('%disc%'));
+      return { stdout: rows.map(([file, title, track, disc]) =>
+        [`Artist/Album/${file}`, 'Artist', 'Artist', 'Album', title, track, 'Classical', '3:00', '', '', '', '1992', disc].join('\t')).join('\n') };
+    },
+  });
+  const index = await adapter.buildBrowseIndex('fixture');
+  const catalog = buildMobileCatalog(index, { trackIdSecret: 'disc-fixture' });
+  assert.deepEqual(catalog.albums[0].trackIds.map(id => catalog.byTrackId.get(id).title),
+    ['Disc 1 Track 1', 'Disc 1 Track 2', 'Disc 2 Track 1']);
+  const secondDisc = catalog.tracks.find(track => track.title === 'Disc 2 Track 1');
+  assert.equal(publicMobileTrack(secondDisc).discNumber, 2);
+  const legacy = buildMobileCatalog({ tracks: index.tracks.map(({ discNumber, ...track }) => track) },
+    { trackIdSecret: 'disc-fixture' });
+  assert.ok(legacy.byTrackId.has(secondDisc.id));
+});

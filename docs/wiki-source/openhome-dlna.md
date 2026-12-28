@@ -101,3 +101,37 @@ Server regression evidence: [`dlna-media-server.test.mjs`](../../test/dlna-media
 [`dlna-runtime.test.mjs`](../../test/dlna-runtime.test.mjs),
 [`upnp-renderer-transport.test.mjs`](../../test/upnp-renderer-transport.test.mjs).
 See [audio policy](audio-quality-transcoding.md) and [capability matrix](platform-capabilities.md).
+
+## Read-only OpenHome display observation
+
+Server displays can optionally observe one configured OpenHome renderer/proxy without
+becoming its controller. Set `SONUVI_OPENHOME_DISPLAY_ENDPOINT` to the **literal,
+private-LAN HTTP device-description URL** (for example,
+`http://192.168.x.x:58050/dev/renderer/description.xml`). The endpoint is
+intentionally not discovered solely by multicast, which keeps Docker/host-network
+deployments deterministic. Hostnames, credentials, public addresses, query strings,
+redirects, and arbitrary browser input are rejected.
+
+The observer fetches that bounded description without redirects and selects Playlist,
+Transport, and Time services only when all three advertise the exact configured
+OpenHome service types on that same origin. It then invokes only bounded, timed SOAP
+reads: Playlist `Id`, `IdArray`, and `Read`, plus Transport `TransportState` and Time
+`Time`. `IdArray` is decoded as network-order UInt32 values. The observer confirms
+current Playlist ID, queue token, and transport state after metadata reads, dropping
+torn/malformed/empty samples; it shares one short sample across display consumers and
+never calls a mutating renderer action. Remote artwork is not fetched or proxied;
+established Server artwork/fallback behavior is left intact. Disconnect or malformed
+data never becomes a current external item.
+
+`index.html` and HyperPixel use the shared `/display/playback` projection, which is
+also allowed through the canonical controller web proxy. When exactly one renderer is
+playing, that renderer is selected automatically. Existing local Server playback wins
+when both are playing unless `SONUVI_OPENHOME_DISPLAY_PREFER=external` is set; a
+stopped or empty external renderer cannot hide active local playback. With no
+configured endpoint or an unavailable observer, the display remains on fresh local
+state (or its normal idle fallback). The external projection is read-only: the display
+disables transport, favorite, rating, and playlist mutations. Its observed next title
+and artist are shown directly; the browser never fetches local next-up or artwork in
+that mode. This is an observation provider interface; it does not expose relay
+commands, alter `/now-playing`, queue ownership, listening history, or scrobbling,
+and it makes no Apple TV claim.

@@ -364,6 +364,7 @@ export function createControllerWebGateway({ secret=process.env.SONUVI_CONTROLLE
         }
         const headers={authorization:`Bearer ${session.accessToken}`, ...(legacy?{'x-sonuvi-controller-dispatch':'mobile-session'}:{})};
         if(req.headers.range)headers.range=req.headers.range;
+        if(url.pathname==='/display/hyperpixel.png' && /^"[a-f0-9]{64}-png"$/.test(req.headers['if-none-match']||''))headers['if-none-match']=req.headers['if-none-match'];
         if((browserKey||library||podcastMaintenance)&&typeof req.headers['x-track-key']==='string')headers['x-track-key']=req.headers['x-track-key'];
         let up=await api(req.method,url.pathname+url.search,{headers,body});
         // An access bearer can expire between the preflight and the upstream
@@ -371,6 +372,7 @@ export function createControllerWebGateway({ secret=process.env.SONUVI_CONTROLLE
         if(up.status===401){const renewed=await ensureAccess(id,session,{force:true});if(!renewed){send(res,401,{ok:false,error:'Controller authorization was revoked; pair again.'},{'set-cookie':setCookie('sonuvi_controller','',secure,0)});return true;}session=renewed;headers.authorization=`Bearer ${session.accessToken}`;up=await api(req.method,url.pathname+url.search,{headers,body});}
         const out={'cache-control':'private, no-store','x-content-type-options':'nosniff','set-cookie':controllerCookie(id,secure)};
         for(const h of ['content-type','content-length','content-range','accept-ranges'])if(up.headers.has(h))out[h]=up.headers.get(h);
+        if(url.pathname==='/display/hyperpixel.png' && up.headers.has('etag'))out.etag=up.headers.get('etag');
         // Re-home authenticated animation URLs to the cookie-protected web origin.
         if(url.pathname==='/v1/mobile/animated-art'&&up.ok){const body=await up.json();if(body.mediaUrl){const media=new URL(body.mediaUrl);if(/^\/v1\/mobile\/animated-art\/media\//.test(media.pathname))body.mediaUrl=expected+media.pathname; }send(res,up.status,body);return true;}
         res.writeHead(up.status,out);if(up.body)await pipeline(Readable.fromWeb(up.body),res);else res.end();return true;

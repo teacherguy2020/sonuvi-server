@@ -1,0 +1,6 @@
+version = 2
+# CLI flags fix root/state/address; this file deliberately imports no host
+# configuration so the private engine cannot inherit the default containerd.
+# production-private-containerd executes containerd with PATH restricted to the
+# staged runtime; its staged containerd-shim-runc-v2 and runc therefore cannot
+# fall back to a host PATH binary.

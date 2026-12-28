@@ -5028,13 +5028,13 @@ export function registerMobileRoutes(app, deps = {}) {
     return res.json({ ok: true, track: null, playedAt: null });
   }));
 
+  const catalogFileForTrackId = async id => (await loadCatalog()).byTrackId.get(id)?.file || null;
   app.get('/v1/mobile/artwork/:trackId', asyncRoute(async (req, res) => {
     if (!requireSession(req, res)) return;
-    const catalog = await loadCatalog();
-    const track = catalog.byTrackId.get(text(req?.params?.trackId));
-    if (!track) return errorResponse(res, 404, 'track not found');
+    const file = await catalogFileForTrackId(text(req?.params?.trackId));
+    if (!file) return errorResponse(res, 404, 'track not found');
     if (!serveArtworkForTrack) return errorResponse(res, 503, 'mobile artwork is not configured');
-    return serveArtworkForTrack(res, track.file);
+    return serveArtworkForTrack(res, file);
   }));
 
   app.post('/v1/mobile/media-authorizations', asyncRoute(async (req, res) => {
@@ -5104,4 +5104,5 @@ export function registerMobileRoutes(app, deps = {}) {
     res.setHeader('Content-Disposition', 'inline');
     return serveFileWithRange(req, res, servingPath, contentType);
   }));
+  return { catalogFileForTrackId };
 }

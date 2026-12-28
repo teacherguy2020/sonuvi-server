@@ -1,0 +1,39 @@
+# Holds the single hardened mount namespace used by the private containerd and
+# dockerd processes. They enter this namespace explicitly; JoinsNamespaceOf is
+# deliberately not used as a mount-namespace sharing mechanism.
+[Unit]
+Description=Sonuvi private Docker shared runtime mount namespace
+After=local-fs.target
+RequiresMountsFor=/var/lib/sonuvi/music /var/lib/sonuvi/music/Podcasts
+Before=sonuvi-docker-private-containerd.service
+
+[Service]
+Type=notify
+NotifyAccess=all
+User=root
+Group=root
+ExecStart=/opt/sonuvi/docker-production/production-private-runtime-namespace anchor
+ExecStopPost=/usr/bin/rm -f -- /run/sonuvi-private-docker/mount-namespace.pid
+Restart=on-failure
+RestartSec=3
+RuntimeDirectory=sonuvi-private-docker
+RuntimeDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=true
+UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT LD_DEBUG LD_ORIGIN_PATH LD_PROFILE GCONV_PATH BASH_ENV ENV NODE_OPTIONS
+PrivateMounts=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectKernelModules=true
+Delegate=yes
+TasksMax=infinity
+ProtectControlGroups=false
+# OCI bind mounts cannot make an inherited read-only source writable. Name
+# only the reviewed Compose writable sources; the general music and protected
+# trees remain read-only in this namespace.
+ReadWritePaths=/run/sonuvi-private-docker /var/lib/sonuvi/private-docker /var/lib/sonuvi/config /var/lib/sonuvi/data /var/lib/sonuvi/cache /var/lib/sonuvi/logs /var/lib/sonuvi/protected/integrations/lastfm /var/lib/sonuvi/music/Podcasts
+
+[Install]
+WantedBy=multi-user.target

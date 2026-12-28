@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Docker admission never stops native services. It can proceed only when the
+# separately authorized cutover has already left both native owners inactive.
+set -euo pipefail
+for unit in sonuvi-api.service sonuvi-web.service; do
+  state=$(/usr/bin/systemctl is-active "$unit" 2>/dev/null || true)
+  [[ "$state" == inactive || "$state" == failed ]] || { echo "native listener owner remains $state: $unit" >&2; exit 1; }
+done

@@ -61,6 +61,17 @@ not a container for every runtime credential or playback integration state:
 - UPnP discovery and the approved moOde renderer are runtime integration
   settings, including `UPNP_MOODE_RENDERER_HOST` and bounded discovery/HTTP
   limits. They are not a second MPD or mobile catalog configuration.
+- Optional display-only OpenHome observation is environment-only:
+  `SONUVI_OPENHOME_DISPLAY_ENDPOINT` is a literal trusted private-LAN HTTP device
+  description URL (for example
+  `http://192.168.1.50:58050/dev/renderer/description.xml`), and
+  `SONUVI_OPENHOME_DISPLAY_PREFER=external` is the explicit opt-in preference when local and external playback coexist. It performs only bounded
+  read-only SOAP observation; see [OpenHome/DLNA](./docs/wiki-source/openhome-dlna.md#read-only-openhome-display-observation).
+- Optional display-only Sonuvi tvOS reporting is off unless
+  `SONUVI_APPLE_TV_DISPLAY_DEVICE_ID` is set in the API service to an exact
+  paired device ID. A matching tvOS app must publish to the reporting route
+  described in [Apple TV display following](./docs/runbooks/apple-tv-display-following.md).
+  No browser or transport-control changes are required on the Apple TV.
 
 See [Playback authority](./docs/wiki-source/playback-authority-by-mode.md),
 [API endpoint catalog](./docs/wiki-source/api-endpoint-catalog.md), and

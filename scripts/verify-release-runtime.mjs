@@ -1,6 +1,9 @@
 #!/usr/bin/env node
 import path from 'node:path';
 
+// Keep preflight topology identical to runtime startup: a valid nested master
+// config replaces stale/missing shell topology without exposing its values.
+import '../src/config/master-runtime-bootstrap.mjs';
 import { verifyReleaseArtifact } from '../src/lib/release-artifact.mjs';
 import {
   assertReleaseTargetRuntime,

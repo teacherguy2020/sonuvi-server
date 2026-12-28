@@ -304,7 +304,12 @@ const API_BASE = globalThis.NPArt.apiBase();
 const STATIC_BASE = location.origin;
 
 // API endpoints
-const NOW_PLAYING_URL = `${API_BASE}/now-playing`;
+// Display-only projection: local playback remains the default; optional external
+// providers are read-only and never change the legacy /now-playing contract.
+// Only the dedicated index display opts in. Shared transport surfaces keep
+// polling the same moOde queue that their controls operate on.
+const followActiveQueue = document.body?.dataset.followActiveQueue === 'true';
+const NOW_PLAYING_URL = API_BASE + (followActiveQueue ? '/display/playback' : '/now-playing');
 const ALEXA_WAS_PLAYING_URL = `${API_BASE}/alexa/now-playing`;
 const NEXT_UP_URL     = `${API_BASE}/next-up`;
 const ALEXA_NEXT_UP_URL = `${API_BASE}/alexa/next-up`;
@@ -725,6 +730,29 @@ function setTransportToggleState(data = {}) {
   if (rep) rep.classList.toggle('on', isToggleOn(data?.repeat));
 }
 
+function observedDisplaySource(data) {
+  if (data?.displayReadOnly !== true) return '';
+  if (data.displayProvider === 'openhome') return 'Denon';
+  if (data.displayProvider === 'apple-tv') return 'Apple TV';
+  return '';
+}
+
+function syncDisplayReadOnly(data = {}) {
+  const readOnly = data?.displayReadOnly === true;
+  document.body?.classList.toggle('display-observation-read-only', readOnly);
+  const source = document.getElementById('display-source');
+  if (source) {
+    const label = observedDisplaySource(data);
+    source.hidden = !label;
+    source.textContent = label;
+  }
+  for (const el of document.querySelectorAll('#phone-controls button, #fav-heart, #npPlaylistBtn')) {
+    el.disabled = readOnly;
+    if (readOnly) el.setAttribute('aria-disabled', 'true'); else el.removeAttribute('aria-disabled');
+  }
+  return readOnly;
+}
+
 function isPlayingState(data) {
   const s = String(data?.state || "").toLowerCase();
   return (s === "play" || s === "playing");
@@ -1064,6 +1092,13 @@ async function bootThenStart() {
     return;
   }
 
+  // The observer's cover is already a display URL, not local current artwork.
+  if (observedDisplaySource(data)) {
+    try { updateUI(data); } catch (e) { console.warn('updateUI failed during boot', e); }
+    startNowPlayingPoll();
+    return;
+  }
+
   const firstArtUrl = globalThis.NPArt?.source(data, { head: data.__queueHead }) ||
     ((data.albumArtUrl && String(data.albumArtUrl).trim())
       ? String(data.albumArtUrl).trim()
@@ -1208,7 +1243,7 @@ function renderStars(rating) {
   }
 
   // Keep row height stable while ratings metadata is still resolving.
-  const readOnly = lastNowPlayingData?.isMacMusic === true;
+  const readOnly = lastNowPlayingData?.isMacMusic === true || lastNowPlayingData?.displayReadOnly === true;
   if (readOnly && typeof lastNowPlayingData.rating !== 'number') {
     el.replaceChildren();
     el.style.display = 'none';
@@ -1270,6 +1305,7 @@ function clearStars() {
 }
 
 let lastRatingKey = '';
+let nextUpRequestGeneration = 0;
 
 
 
@@ -1278,7 +1314,7 @@ let lastRatingKey = '';
 // const PENDING_RATING_HOLD_MS = 3500;
 
 async function setCurrentRating(n) {
-  if (!RATINGS_ENABLED) return;
+  if (lastNowPlayingData?.displayReadOnly === true || !RATINGS_ENABLED) return;
   if (!ratingsAllowedNow() || ratingDisabled) return;
 
   const r = Math.max(0, Math.min(5, Number(n) || 0));
@@ -1381,7 +1417,7 @@ let currentPlaylistModal = null;
 let currentPlaylistKey = '';
 
 function currentTrackCanBeAddedToPlaylist() {
-  return !!String(currentFile || '').trim() && !currentIsPodcast && !currentIsAirplay && (!currentIsStream || currentAlexaMode);
+  return lastNowPlayingData?.displayReadOnly !== true && !!String(currentFile || '').trim() && !currentIsPodcast && !currentIsAirplay && (!currentIsStream || currentAlexaMode);
 }
 
 function ensureCurrentPlaylistAction() {
@@ -1557,6 +1593,7 @@ function fetchNowPlaying() {
     
 
       // Keep a copy for controls / modal
+      syncDisplayReadOnly(data);
       lastNowPlayingData = data;
       window.lastNowPlayingData = data;
       // debug overlay disabled
@@ -1705,7 +1742,7 @@ function fetchNowPlaying() {
         ENABLE_NEXT_UP &&
         !wantsFooterRow &&
         !currentAlexaMode &&
-        (pauseMode || isAirplay || (isStream && !isYouTubeStream))
+        (pauseMode || isAirplay || (isStream && !isYouTubeStream && !(observedDisplaySource(data))))
       ) {
         clearNextUpUI();
       }
@@ -1878,6 +1915,13 @@ function fetchNowPlaying() {
         console.warn('[radio updateUI] failed:', e);
       }
 
+      if (observedDisplaySource(data)) {
+        if (ENABLE_NEXT_UP && !pauseMode) updateNextUp({ isAirplay, isStream, data });
+        currentTrackKey = radioKey;
+        justResumedFromPause = false;
+        return;
+      }
+
       if (ENABLE_NEXT_UP && !pauseMode && !isAirplay && (currentAlexaMode || isYouTubeStream)) {
         const now = Date.now();
         const due = (now - (lastNextUpFetchTs || 0)) >= NEXT_UP_REFRESH_MS;
@@ -2008,6 +2052,29 @@ function updateNextUp({ isAirplay, isStream, data }) {
   // allow text even if image element is missing
   if (!wrap || !textEl) return;
 
+  // The renderer observer already supplied its next item, if available. Never ask the local
+  // queue (or its artwork resolver), and invalidate a prior local response.
+  if (observedDisplaySource(data)) {
+    nextUpRequestGeneration += 1;
+    const title = String(data.nextTitle || '').trim();
+    const artist = String(data.nextArtist || '').trim();
+    if (title) {
+      setNextUpLine(`Next up: ${title}${artist ? ` • ${artist}` : ''}`);
+      wrap.style.display = 'flex';
+      wrap.style.visibility = 'visible';
+      wrap.style.opacity = '1';
+    } else {
+      setNextUpLine('');
+    }
+    if (imgEl) {
+      imgEl.style.display = 'none';
+      imgEl.removeAttribute('src');
+      imgEl.dataset.lastUrl = '';
+    }
+    lastNextUpKey = `${data.displayProvider}|${title}|${artist}`;
+    return;
+  }
+
   // In Alexa mode, NEVER use /next-up.
   // Source of truth: MPD queue head via diagnostics queue.
   if (data && data.alexaMode) {
@@ -2078,9 +2145,11 @@ function updateNextUp({ isAirplay, isStream, data }) {
   }
 
   dlog('NextUp fetch ->', NEXT_UP_URL);
+  const requestGeneration = ++nextUpRequestGeneration;
   fetch(NEXT_UP_URL, { cache: 'no-store' })
     .then(r => (r.ok ? r.json() : null))
     .then(x => {
+      if (requestGeneration !== nextUpRequestGeneration) return;
       if (lastNowPlayingData?.isMacMusic && x?.source !== 'mac-music') return;
       dlog('NextUp response <-', x);
 
@@ -2816,7 +2885,7 @@ function setFavoriteUI(isFav, file) {
 
   favBtn.classList.toggle('on', !!isFav);
   favBtn.dataset.isFavorite = isFav ? '1' : '0';
-  const readOnly = lastNowPlayingData?.isMacMusic === true;
+  const readOnly = lastNowPlayingData?.isMacMusic === true || lastNowPlayingData?.displayReadOnly === true;
   favBtn.dataset.file = readOnly ? '' : file || '';
   favBtn.disabled = readOnly;
   favBtn.title = readOnly ? 'Music favorite (read only)' : 'Toggle favorite';
@@ -2829,7 +2898,7 @@ async function onToggleFavorite(ev) {
   ev.stopPropagation();
 
   const btn = document.getElementById('fav-heart');
-  if (!btn || btn.classList.contains('busy')) return;
+  if (lastNowPlayingData?.displayReadOnly === true || !btn || btn.disabled || btn.classList.contains('busy')) return;
 
   const file = btn.dataset.file || '';
   if (!file) return;
@@ -3407,10 +3476,15 @@ if (titleEl) {
     ? String(qThumb || data.displayArtUrl || data.albumArtUrl || '').trim()
     : String(data.displayArtUrl || data.albumArtUrl || '').trim();
 
+  const observed = observedDisplaySource(data);
+  const observedCoverPath = data.displayProvider === 'apple-tv'
+    ? /^\/display\/apple-tv-cover\.jpg\?v=[a-f0-9]{64}$/
+    : /^\/display\/openhome-cover\.jpg\?v=[a-f0-9]{64}$/;
+  const observedCover = observed && observedCoverPath.test(primary) ? API_BASE + primary : '';
   // Prefer real cover art first; only fall back to alt art (station logo, etc.)
-  const rawArtUrl = globalThis.NPArt?.source(data, { head: data.__queueHead }) || (primary || alt);
+  const rawArtUrl = observed ? observedCover : globalThis.NPArt?.source(data, { head: data.__queueHead }) || (primary || alt);
   // In Alexa mode, keep full URL (including file query) so art changes per track are detected.
-  const artKey = data.alexaMode ? String(rawArtUrl || '').trim() : normalizeArtKey(rawArtUrl);
+  const artKey = (observed || data.alexaMode) ? String(rawArtUrl || '').trim() : normalizeArtKey(rawArtUrl);
   const appleUrl = globalThis.NPArt?.appleMusicUrl(data) || String(data.radioItunesUrl || data.itunesUrl || data.radioAppleMusicUrl || '').trim();
   const directRadioFallback = isRadio && !appleUrl && /^https?:\/\//i.test(rawArtUrl)
     ? rawArtUrl
@@ -3418,7 +3492,7 @@ if (titleEl) {
 
   const continuityArtist = String(data.albumArtist || data.albumartist || data.artist || '').trim().toLowerCase();
   const continuityAlbum  = String(data.album || '').trim().toLowerCase();
-  const continuityKey = (!isRadio && !isAirplay && !isYouTubeStreamMode(data) && !podcastTrack && continuityAlbum)
+  const continuityKey = (!observed && !isRadio && !isAirplay && !isYouTubeStreamMode(data) && !podcastTrack && continuityAlbum)
     ? `${continuityArtist}|${continuityAlbum}`
     : '';
   const macAlbum = data.isMacMusic ? macAlbumKey(data) : '';
@@ -3435,12 +3509,12 @@ if (titleEl) {
     );
 
   // Build URLs
-  const bgArtUrl = ENABLE_BACKGROUND_ART && artKey
+  const bgArtUrl = observed ? observedCover : ENABLE_BACKGROUND_ART && artKey
     ? (globalThis.NPArt?.background(data, { base: API_BASE, head: data.__queueHead }) ||
       `${API_BASE}/art/current_bg_640_blur.jpg?v=${encodeURIComponent(String(rawArtUrl || artKey || ''))}`)
     : '';
 
-  const fgUrl = globalThis.NPArt?.foreground(data, { base: API_BASE, head: data.__queueHead }) ||
+  const fgUrl = observed ? observedCover : globalThis.NPArt?.foreground(data, { base: API_BASE, head: data.__queueHead }) ||
     ((isAirplay && !IS_PUBLIC && rawArtUrl)
       ? rawArtUrl
       : (data.alexaMode
@@ -3482,7 +3556,9 @@ if (titleEl) {
   }
 
   // Motion lock: once motion is proven for a context, keep using it for that same context.
-  if (motionKey && motionLockTrackKey === motionKey && motionLockMp4) {
+  if (observed) {
+    setMotionArtVideo('', effectiveFgUrl);
+  } else if (motionKey && motionLockTrackKey === motionKey && motionLockMp4) {
     setMotionArtVideo(motionLockMp4, effectiveFgUrl || rawArtUrl, motionKey);
   } else if (motionArtEnabled()) {
     if (isRadio && appleUrl) {
@@ -3574,6 +3650,7 @@ if (titleEl) {
   // Foreground: commit-on-load (fixes “missing art” races)
   // =========================
   const artKeyChanged = (effectiveArtKey !== lastAlbumArtKey);
+  if (observed && artKeyChanged) artEl?.removeAttribute('src');
   if (needsInitialPaint || artKeyChanged) {
     // Important: do NOT set lastAlbumArtKey here — only after load succeeds
     setForegroundArtWithPreload(artEl, effectiveFgUrl, effectiveArtKey, macAlbum);
@@ -3877,7 +3954,7 @@ function attachClickEventToAlbumArt() {
   const cmdUrl = (cmd) => `${COMMAND_BASE}/command/?cmd=${encodeURIComponent(cmd)}`;
 
   async function sendCmd(cmd) {
-    if (lastNowPlayingData?.isMacMusic) return;
+    if (lastNowPlayingData?.isMacMusic || lastNowPlayingData?.displayReadOnly === true) return;
     try {
       // no-cors is fine for "fire and forget" commands
       await fetch(cmdUrl(cmd), { method: "GET", mode: "no-cors", cache: "no-store" });
@@ -3892,7 +3969,7 @@ function attachClickEventToAlbumArt() {
   }
 
   async function sendSeekRel(seconds = 0) {
-    if (lastNowPlayingData?.isMacMusic) return;
+    if (lastNowPlayingData?.isMacMusic || lastNowPlayingData?.displayReadOnly === true) return;
     const n = Number(seconds || 0);
     if (!Number.isFinite(n) || !n) return;
     try {
@@ -3957,6 +4034,7 @@ function attachClickEventToAlbumArt() {
     el.addEventListener("pointerdown", (e) => {
       e.preventDefault();
       e.stopPropagation();
+      if (window.lastNowPlayingData?.displayReadOnly === true) return;
       wakeControls();
       fn();
     }, { passive: false });

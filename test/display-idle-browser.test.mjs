@@ -21,7 +21,7 @@ for(const surface of ['index.html','player-render.html','peppy.html']) {
         const json=value=>route.fulfill({json:value});
         if(url.pathname==='/__controller/config.js')return route.fulfill({contentType:'text/javascript',body:'globalThis.SonuviControllerWeb=true;'});
         if(url.pathname==='/__controller/session')return json({authenticated:true,role:'controller',csrfToken:'fixture'});
-        if(url.pathname==='/now-playing'){polls++;return json(playback);}
+        if(url.pathname==='/display/playback'||url.pathname==='/now-playing'){polls++;return json(playback);}
         if(url.pathname==='/config/runtime')return configUnavailable?route.fulfill({status:503,json:{ok:false}}):json({ok:true,config:{display,features:{ratings:false,albumPersonnel:false}}});
         if(url.pathname==='/config/diagnostics/queue')return json({ok:true,items:[],playbackState:playback.state});
         if(url.pathname.startsWith('/art/'))return route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="navy"/></svg>'});
