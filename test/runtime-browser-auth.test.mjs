@@ -15,8 +15,13 @@ test('browser surfaces use a local credential accessor instead of server Track K
   const htmlPages = entries.filter((name) => name.endsWith('.html'));
   for (const page of htmlPages) {
     const source = await fs.readFile(path.join(root, page), 'utf8');
-    if (page==='config.html')assert.match(source,/scripts\/controller-browser-auth\.js/);
-    else if (!redirectOnlyPages.has(page)) {
+    if (page === 'config.html' || page === 'hyperpixel.html') {
+      assert.match(source, /scripts\/controller-browser-auth\.js/);
+      if (page === 'hyperpixel.html') {
+        assert.match(source, /\/__controller\/config\.js/);
+        assert.doesNotMatch(source, /scripts\/runtime-auth\.js/);
+      }
+    } else if (!redirectOnlyPages.has(page)) {
       assert.match(source, /scripts\/runtime-auth\.js/);
     }
     assert.doesNotMatch(source, /config\?\.trackKey|config\.trackKey|fullConfig/);

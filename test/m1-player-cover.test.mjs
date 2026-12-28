@@ -20,6 +20,7 @@ function display() {
     lastAlbumArtKey: '', lastAlbumArtUrl: '', fgLoadingKey: '', paintedMacAlbum: '', artEl: null,
     isYouTubeStreamMode: () => false, paints: [],
   });
+  vm.runInContext(section('function observedDisplaySource', 'function syncDisplayReadOnly'), state);
   vm.runInContext(section('function normalizeArtKey', 'function normalizeDashSpacing'), state);
   const run = new vm.Script(`{
     function updateUI(data) {
